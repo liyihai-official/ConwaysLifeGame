@@ -636,7 +636,10 @@ async function main() {
   setupWalkthrough(snippets.evolve2d);
   updateApiLinks();
   onLang(updateApiLinks);
-  if (meta.api === false) document.querySelectorAll("[data-api-link]").forEach(a => { a.hidden = true; });
+  if (meta.api === false) {
+    document.querySelectorAll("[data-api-link]").forEach(a => { a.hidden = true; });
+    $("#docs").hidden = true;
+  }
 
   try {
     const data = await fetch("data/aurora.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });

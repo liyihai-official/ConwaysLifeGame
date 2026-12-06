@@ -15,15 +15,13 @@ const ZH = {
   "nav.docs": "API 文档",
 
   // hero
-  "hero.eyebrow": "CIS 5590 · 高性能计算",
+  "hero.eyebrow": "Yihai Li 的 CIS 5590 高性能计算课程项目",
   "hero.lede": `用 <strong>2D 与 3D</strong> 实现康威生命游戏，在 <span data-stat="nodes-max">64</span> 个 Aurora 节点上扩展到
     <strong><span data-stat="np-max">6,528</span> 个 MPI 进程</strong>。基于 C++20 与 MPI 笛卡尔域分解；halo 交换一次性发出所有面、棱、角消息，
     并与计算重叠；计算内核没有分支，由编译器自动向量化。`,
-  "hero.walk": "阅读代码讲解",
-  "hero.results": "扩展性结果",
+  "hero.src": "GitHub 源码",
   "hero.api": "API 文档",
-  "tag.pbs": "Aurora 上的 PBS",
-  "tag.python": "Python 数据分析",
+  "hero.report": "Aurora 实验报告",
   "sim.step": "单步",
   "sim.seed": "重新随机",
   "sim.ranks": "进程数",
@@ -92,6 +90,7 @@ const ZH = {
   "ov.lg1": "正在计算",
   "ov.lg2": "halo 传输中 / 已到达",
   "ov.lg3": "已完成",
+  "ov.fig": "<code>evolve()</code> 的一次调用，逐阶段查看",
 
   // 04 kernels
   "k.h2": "无分支、可由编译器向量化的计算内核",
@@ -116,6 +115,7 @@ const ZH = {
   "io.b1": "<b>memtype</b>：<code>MPI_Type_create_subarray(local dims, owned dims, starts = 1)</code> 去掉外圈 halo。",
   "io.b2": "<b>filetype</b>：<code>MPI_Type_create_subarray(global dims, owned dims, starts = block offset)</code> 作为文件视图。",
   "io.b3": "写入前先截断文件，因此规模较小的运行不会在旧的大快照后面留下残余数据。",
+  "io.fig": "四个进程写同一个文件：每个子块不带 halo，写到它在全局中的偏移处。",
   "io.b4": "输出是不含 halo 的行主序原始二进制：用 <code>numpy.fromfile(path, dtype).reshape(shape)</code> 即可读回。",
 
   // 06 testing
@@ -134,7 +134,7 @@ const ZH = {
   "t.b2": "测试图案：全空、全满、伪随机，以及一个同时跨越 rank 边界和周期边界的闪烁子（blinker）。",
   "t.b3": "额外的用例跨越多个空间分块，并以不完整的分块结尾。",
   "t.aurora": "在 Aurora 上，每个计时的进程数之前都先运行一次",
-  "t.logs": "分析脚本还解析了全部 243 份运行日志：每个 rank 的子块和缓冲区大小都与模型一致，每个 rank 一个线程并绑定到独立核心，0 号和 52 号核心留给操作系统。",
+  "t.logs": "分析脚本还解析了全部 290 份运行日志：每个 rank 的子块和缓冲区大小都与模型一致，每个 rank 一个线程并绑定到独立核心，0 号和 52 号核心留给操作系统。",
 
   // 07 results
   "r.h2": "Aurora 上的扩展性",
@@ -166,7 +166,6 @@ const ZH = {
   // 09 docs
   "d.h2": "API 文档",
   "d.p": "由 Doxygen 在每次部署时根据源码注释生成：命名空间与类的参考、include 与调用关系图，以及可以交叉跳转的完整源码。中文版的界面和注释都已翻译，源码浏览页显示原始代码；每一页的标题栏都可以切换中英文。",
-  "d.open": "打开 API 文档",
   "d.main": "概览",
   "d.main-d": "以项目 README 为首页",
   "d.classes": "类列表",
@@ -187,7 +186,7 @@ const ZH = {
 
 const STR = {
   en: {
-    title: "ConwayExtreme: Parallel 2D / 3D Game of Life",
+    title: "Conways Life Game: Parallel 2D / 3D Game of Life",
     langButton: "中文", langLabel: "Switch to Chinese",
     pause: "Pause", play: "Play", copy: "Copy", copied: "Copied", github: "GitHub ↗", apiDocs: "API ↗",
     loading: "Loading {file} …",
@@ -243,7 +242,7 @@ const STR = {
     splitNote: "Filling one node already costs {lo}–{hi} % of the efficiency: with all 102 cores busy, the ranks share the node's memory bandwidth. Across {n} nodes, weak scaling keeps {weak} % of what is left, because every rank keeps the same block and the same halo. Strong scaling keeps {strong} %: at {np} ranks the blocks are down to {b2} cells (2D) and {b3} (3D), but each rank still sends 8 or 26 halo messages every generation, so communication takes a growing share of the time.",
   },
   zh: {
-    title: "ConwayExtreme：并行 2D / 3D 生命游戏",
+    title: "Conways Life Game：并行 2D / 3D 生命游戏",
     langButton: "EN", langLabel: "切换到英文",
     pause: "暂停", play: "播放", copy: "复制", copied: "已复制", github: "GitHub ↗", apiDocs: "API ↗",
     loading: "正在加载 {file} …",

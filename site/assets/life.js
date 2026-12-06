@@ -52,7 +52,9 @@ export function initLife2D(ids) {
   const canvas = document.getElementById(ids.canvas);
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const W = 120, H = 80;
+  // A wide board beside the caption, a squarer one on narrow screens.
+  const H = 60, wideW = 140, narrowW = 84;
+  let W = wideW;
   let cur = new Uint8Array(W * H), nxt = new Uint8Array(W * H);
   let generation = 0, population = 0, playing = !reducedMotion, visible = true;
   let ranks = Number(document.getElementById(ids.ranks).value);
@@ -104,6 +106,13 @@ export function initLife2D(ids) {
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const width = canvas.clientWidth || 600;
+    const w = width < 560 ? narrowW : wideW;
+    if (w !== W) {
+      W = w;
+      cur = new Uint8Array(W * H);
+      nxt = new Uint8Array(W * H);
+      reseed();
+    }
     cell = width / W;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(cell * H * dpr);
