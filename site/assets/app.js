@@ -58,6 +58,14 @@ function setupLang() {
   $("#lang-toggle").addEventListener("click", () => setLang(getLang() === "zh" ? "en" : "zh"));
 }
 
+/** Point every API link at the reference in the current language (api/ or api/zh/). */
+function updateApiLinks() {
+  for (const a of document.querySelectorAll("a[data-api-link]")) {
+    a.dataset.apiHref ??= a.getAttribute("href");
+    a.setAttribute("href", getLang() === "zh" ? a.dataset.apiHref.replace(/^api\//, "api/zh/") : a.dataset.apiHref);
+  }
+}
+
 function setupNav() {
   const links = [...document.querySelectorAll(".nav-links a[href^='#']")];
   const byId = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
@@ -609,6 +617,8 @@ async function main() {
     snippets[name] = await renderSnippet(card, SNIPPETS[name], meta);
   }));
   setupWalkthrough(snippets.evolve2d);
+  updateApiLinks();
+  onLang(updateApiLinks);
   if (meta.api === false) document.querySelectorAll("[data-api-link]").forEach(a => { a.hidden = true; });
 
   try {

@@ -2,7 +2,7 @@
 """Assemble the ConwayExtreme website into _site/ (Python standard library only).
 
     python3 site/build.py                 # page + data + source files
-    python3 site/build.py --doxygen       # also the API reference under _site/api/
+    python3 site/build.py --doxygen       # also the API reference: _site/api/ (English), _site/api/zh/ (Chinese)
     python3 -m http.server -d _site 8000  # preview at http://localhost:8000
 
 The page reads code excerpts from _site/code/ (copies of the sources) and the
@@ -120,29 +120,61 @@ def git_commit():
         return "master"
 
 
+def run_doxygen(overrides, html_dir):
+    """Run Doxygen over the project with extra settings; copy the HTML to html_dir."""
+    with tempfile.TemporaryDirectory() as tmp:
+        config = (PROJECT / "Doxyfile").read_text() + DOXYGEN_OVERRIDES + overrides(Path(tmp)) + \
+            f"OUTPUT_DIRECTORY = {tmp}\nWARN_LOGFILE = {tmp}/warnings.log\n"
+        subprocess.run(["doxygen", "-"], cwd=PROJECT, input=config, text=True, check=True)
+        shutil.copytree(Path(tmp) / "html", html_dir)
+        warnings = Path(tmp, "warnings.log")
+        return len(warnings.read_text().splitlines()) if warnings.exists() else 0
+
+
+def chinese_overrides(tmp):
+    """Chinese interface, a Chinese main page, and doc comments translated on the
+    fly by doxygen/zh_filter.py (the sources themselves are not changed)."""
+    zh = tmp / "zh-input"
+    zh.mkdir()
+    for name in ("zh_filter.py", "comments_zh.json", "mainpage_zh.md"):
+        shutil.copy2(SITE / "doxygen" / name, zh / name)
+    python = sys.executable if sys.executable and " " not in sys.executable else "python3"
+    return f"""
+OUTPUT_LANGUAGE        = Chinese
+PROJECT_BRIEF          = "并行 2D/3D 生命游戏：C++20、MPI、OpenMP、SIMD"
+INPUT                  = {zh}/mainpage_zh.md conway2D.cc conway3D.cc include src tests/conway_correctness.cc
+USE_MDFILE_AS_MAINPAGE = {zh}/mainpage_zh.md
+INPUT_FILTER           = "{python} {zh}/zh_filter.py"
+FILTER_SOURCE_FILES    = NO
+"""
+
+
 def build_doxygen(out):
     if shutil.which("doxygen") is None:
         sys.exit("doxygen not found: install doxygen and graphviz, or drop --doxygen")
-    with tempfile.TemporaryDirectory() as tmp:
-        config = (PROJECT / "Doxyfile").read_text() + DOXYGEN_OVERRIDES + \
-            f"OUTPUT_DIRECTORY = {tmp}\nWARN_LOGFILE = {tmp}/warnings.log\n"
-        subprocess.run(["doxygen", "-"], cwd=PROJECT, input=config, text=True, check=True)
-        shutil.copytree(Path(tmp) / "html", out / "api")
-        warnings = Path(tmp, "warnings.log")
-        count = len(warnings.read_text().splitlines()) if warnings.exists() else 0
-    linked = link_back_to_site(out / "api")
-    print(f"  api/      Doxygen HTML ({count} warning lines, {linked} pages linked back to the site)")
+    count = run_doxygen(lambda tmp: "", out / "api")
+    count_zh = run_doxygen(chinese_overrides, out / "api" / "zh")
+    linked = link_pages(out / "api", "en") + link_pages(out / "api" / "zh", "zh")
+    print(f"  api/      Doxygen HTML, English ({count} warning lines)")
+    print(f"  api/zh/   Doxygen HTML, Chinese ({count_zh} warning lines); {linked} pages with site and language links")
 
 
-# A cell added to Doxygen's title bar on every page, leading back to the website.
-SITE_LINK = """<td id="site-links" style="text-align:right;padding:0 20px;white-space:nowrap;font-size:14px">
-   <a href="../" style="font-weight:600">&larr; Project website</a>
-   &nbsp;&middot;&nbsp;<a href="../?lang=zh" lang="zh-CN">中文网站</a>
+# A cell added to Doxygen's title bar on every page: back to the website, and
+# the same page in the other language.
+LINK_CELL = """<td id="site-links" style="text-align:right;padding:0 20px;white-space:nowrap;font-size:14px">
+   <a href="{site}" style="font-weight:600">{back}</a>
+   &nbsp;&middot;&nbsp;<a href="{other}" lang="{other_lang}">{other_label}</a>
   </td>"""
+LINKS = {
+    "en": dict(site="../", back="&larr; Project website", other_lang="zh-CN", other_label="中文文档"),
+    "zh": dict(site="../../?lang=zh", back="&larr; 返回项目网站", other_lang="en", other_label="English"),
+}
 
 
-def link_back_to_site(api):
-    """Put a link to the website in the title bar of each top-level Doxygen page."""
+def link_pages(api, lang):
+    """Add the link cell to the title bar of each top-level Doxygen page."""
+    counterpart = api / "zh" if lang == "en" else api.parent
+    prefix = "zh/" if lang == "en" else "../"
     linked = 0
     for page in api.glob("*.html"):
         html = page.read_text(encoding="utf-8")
@@ -151,7 +183,9 @@ def link_back_to_site(api):
         if start < 0 or end < 0 or 'id="site-links"' in html:
             continue
         end += len("</td>")
-        page.write_text(html[:end] + "\n  " + SITE_LINK + html[end:], encoding="utf-8")
+        other = page.name if (counterpart / page.name).exists() else "index.html"
+        cell = LINK_CELL.format(other=prefix + other, **LINKS[lang])
+        page.write_text(html[:end] + "\n  " + cell + html[end:], encoding="utf-8")
         linked += 1
     return linked
 
