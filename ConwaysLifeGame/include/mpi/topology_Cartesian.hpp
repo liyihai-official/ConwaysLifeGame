@@ -6,7 +6,7 @@
 /// @author Yihai Li
 /// @date Sept. 2 2026
 /// @version 1.0
-/// @note This file is part of the Conway's Life Game project.
+/// @note This file is part of the Conways Life Game project.
 ///
 ///
 #ifndef TOPOLOGY_CARTESIAN_HPP_YIHAI

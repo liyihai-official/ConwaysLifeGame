@@ -151,7 +151,7 @@ validate_settings() {
   done
 }
 
-in_project_root() { [[ -f CMakeLists.txt ]] && grep -q 'project(ConwayExtreme' CMakeLists.txt; }
+in_project_root() { [[ -f CMakeLists.txt ]] && grep -q 'project(ConwaysLifeGame' CMakeLists.txt; }
 
 # ---------------------------------------------------------------- build (login node)
 do_build() {

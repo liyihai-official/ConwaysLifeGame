@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the ConwayExtreme website into _site/ (Python standard library only).
+"""Assemble the Conways Life Game website into _site/ (Python standard library only).
 
     python3 site/build.py                 # page + data + source files
     python3 site/build.py --doxygen       # also the API reference: _site/api/ (English), _site/api/zh/ (Chinese)

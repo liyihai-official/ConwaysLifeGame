@@ -6,7 +6,7 @@
  "Problem Size": "问题规模",
  "@brief This file contains the implementation of the MPI_IO under Cartesian structure in namespace mpi_io.": "@brief 此文件包含 mpi_io 命名空间中基于笛卡尔结构的 MPI-IO 实现。",
  "@brief This file is header file of Cartesian structure in mpi_topology": "@brief mpi_topology 中笛卡尔结构的头文件。",
- "@note This file is part of the Conway's Life Game project.": "@note 此文件属于康威生命游戏项目。",
+ "@note This file is part of the Conways Life Game project.": "@note 此文件属于康威生命游戏项目。",
  "@brief This strucure provides a MPI Topology Cartesian strucure, combining with resource management.": "@brief 提供 MPI 笛卡尔拓扑结构，并负责相关 MPI 资源的管理。",
  "@tparam T Value type of array": "@tparam T 数组的元素类型",
  "@tparam NumD Number of dimensions.": "@tparam NumD 维数。",

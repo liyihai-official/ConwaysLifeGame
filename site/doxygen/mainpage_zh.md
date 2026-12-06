@@ -1,4 +1,4 @@
-# ConwayExtreme：并行 2D / 3D 生命游戏
+# Conways Life Game：并行 2D / 3D 生命游戏
 
 <b>项目网站：<https://conway.liyihai.com/?lang=zh></b> —— 2D/3D 在线演示、halo 交换与 `evolve()` 的交互讲解、Aurora 扩展性结果。English version of this reference: [API reference (English)](../index.html)。
 

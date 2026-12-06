@@ -1,4 +1,4 @@
-# ConwaysLifeGame
+# Conways Life Game
 
 Parallel 2D/3D Conway's Game of Life in C++20 with MPI Cartesian domain decomposition,
 OpenMP and SIMD, scaled to 6,528 MPI ranks on 64 ALCF Aurora nodes.
