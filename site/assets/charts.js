@@ -196,9 +196,11 @@ export function lineChart(container, spec) {
 
   render();
   let lastWidth = holder.clientWidth;
-  new ResizeObserver(() => {
+  container._resize?.disconnect();  // redrawn charts (new metric or language) drop the old observer
+  container._resize = new ResizeObserver(() => {
     if (Math.abs(holder.clientWidth - lastWidth) > 2) { lastWidth = holder.clientWidth; render(); }
-  }).observe(holder);
+  });
+  container._resize.observe(holder);
   return { render };
 }
 

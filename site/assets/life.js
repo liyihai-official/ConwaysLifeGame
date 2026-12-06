@@ -2,6 +2,8 @@
 // rotating 3D world with the Bays 4555 rule. Both use the same branch-free
 // update as conway::update_row_2d / update_row_3d.
 
+import { t } from "./i18n.js";
+
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -133,7 +135,7 @@ export function initLife2D(ids) {
       ctx.fillStyle = colors.ink;
       rowStarts.forEach((ys, r) => colStarts.forEach((xs, c) => ctx.fillText(`(${r},${c})`, xs * cell + 5, ys * cell + 13)));
     }
-    readout.textContent = `gen ${generation} · ${population.toLocaleString()} alive · ${py}×${px} ranks`;
+    readout.textContent = t("readout2d", { g: generation, n: population.toLocaleString("en-US"), py, px });
   }
 
   let last = 0;
@@ -148,7 +150,7 @@ export function initLife2D(ids) {
 
   function setPlaying(on) {
     playing = on;
-    playBtn.textContent = on ? "Pause" : "Play";
+    playBtn.textContent = on ? t("pause") : t("play");
     playBtn.setAttribute("aria-pressed", String(on));
   }
 
@@ -173,6 +175,7 @@ export function initLife2D(ids) {
   document.getElementById(ids.ranks).addEventListener("change", e => { ranks = Number(e.target.value); draw(); });
   document.getElementById(ids.halo).addEventListener("change", e => { showHalo = e.target.checked; draw(); });
   document.addEventListener("themechange", () => { readColors(); draw(); });
+  document.addEventListener("langchange", () => { setPlaying(playing); draw(); });
   new ResizeObserver(resize).observe(canvas);
   whenVisible(canvas, v => { visible = v; });
 
@@ -284,7 +287,7 @@ export function initLife3D(ids) {
       ctx.strokeRect(px - s / 2, py - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
-    readout.textContent = `gen ${generation} · ${population.toLocaleString()} alive`;
+    readout.textContent = t("readout3d", { g: generation, n: population.toLocaleString("en-US") });
   }
 
   let lastStep = 0, lastFrame = 0;
@@ -302,7 +305,7 @@ export function initLife3D(ids) {
 
   function setPlaying(on) {
     playing = on;
-    playBtn.textContent = on ? "Pause" : "Play";
+    playBtn.textContent = on ? t("pause") : t("play");
     playBtn.setAttribute("aria-pressed", String(on));
   }
 
@@ -310,6 +313,7 @@ export function initLife3D(ids) {
   document.getElementById(ids.seed).addEventListener("click", () => { reseed(); draw(); });
   spinBox.addEventListener("change", e => { spin = e.target.checked; });
   document.addEventListener("themechange", () => { readColors(); draw(); });
+  document.addEventListener("langchange", () => { setPlaying(playing); draw(); });
   new ResizeObserver(resize).observe(canvas);
   whenVisible(canvas, v => { visible = v; });
 

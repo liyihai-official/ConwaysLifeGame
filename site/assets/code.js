@@ -1,6 +1,8 @@
 // Code excerpts read from the copied sources (_site/code/), so the page always
 // shows the code as committed, with line numbers that match GitHub.
 
+import { t } from "./i18n.js";
+
 const KEYWORDS = new Set(`template typename class struct namespace using typedef public private protected
   const constexpr static inline return if else for while do switch case break continue default new delete
   operator noexcept explicit friend virtual override this true false nullptr sizeof static_cast
@@ -103,20 +105,20 @@ export async function renderSnippet(card, spec, meta) {
   head.append(path, range, el("span", { class: "spacer" }));
   const pre = el("pre", { class: "code" + (spec.tall ? " tall" : ""), tabindex: "0" });
   pre.style.position = "relative";
-  pre.append(el("div", { class: "loading" }, "Loading " + spec.file + " …"));
+  pre.append(el("div", { class: "loading" }, t("loading", { file: spec.file })));
   card.append(head, pre);
 
   let text;
   try {
     text = await fetchSource(spec.file);
   } catch (error) {
-    pre.firstChild.textContent = "Source not available here. Build the site with `python3 site/build.py` and open it over HTTP.";
+    pre.firstChild.textContent = t("noSource");
     return null;
   }
   const all = text.split("\n");
   const found = locate(all, spec);
   if (!found) {
-    pre.firstChild.textContent = "Excerpt not found in " + spec.file + " (the code may have moved).";
+    pre.firstChild.textContent = t("noExcerpt", { file: spec.file });
     return null;
   }
   const [first, last] = found;
@@ -135,15 +137,27 @@ export async function renderSnippet(card, spec, meta) {
 
   const commit = meta.commit || "master";
   range.textContent = `L${first + 1}–${last + 1}`;
-  const link = el("a", { href: `${meta.repo}/blob/${commit}/${meta.project_dir}/${spec.file}#L${first + 1}-L${last + 1}` }, "GitHub ↗");
-  const copy = el("button", { type: "button" }, "Copy");
+  const link = el("a", { href: `${meta.repo}/blob/${commit}/${meta.project_dir}/${spec.file}#L${first + 1}-L${last + 1}` }, t("github"));
+  const copy = el("button", { type: "button" }, t("copy"));
   copy.addEventListener("click", () => {
     navigator.clipboard?.writeText(body.join("\n")).then(() => {
-      copy.textContent = "Copied";
-      setTimeout(() => { copy.textContent = "Copy"; }, 1200);
+      copy.textContent = t("copied");
+      setTimeout(() => { copy.textContent = t("copy"); }, 1200);
     });
   });
-  head.append(copy, link);
+  head.append(copy);
+  // Link to the Doxygen page that documents this code.
+  let api = null;
+  if (spec.doc && meta.api !== false) {
+    api = el("a", { href: "api/" + spec.doc, "data-api-link": "" }, t("apiDocs"));
+    head.append(api);
+  }
+  head.append(link);
+  document.addEventListener("langchange", () => {
+    copy.textContent = t("copy");
+    link.textContent = t("github");
+    if (api) api.textContent = t("apiDocs");
+  });
 
   return {
     pre,

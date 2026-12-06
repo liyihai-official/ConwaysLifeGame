@@ -130,7 +130,30 @@ def build_doxygen(out):
         shutil.copytree(Path(tmp) / "html", out / "api")
         warnings = Path(tmp, "warnings.log")
         count = len(warnings.read_text().splitlines()) if warnings.exists() else 0
-    print(f"  api/      Doxygen HTML ({count} warning lines)")
+    linked = link_back_to_site(out / "api")
+    print(f"  api/      Doxygen HTML ({count} warning lines, {linked} pages linked back to the site)")
+
+
+# A cell added to Doxygen's title bar on every page, leading back to the website.
+SITE_LINK = """<td id="site-links" style="text-align:right;padding:0 20px;white-space:nowrap;font-size:14px">
+   <a href="../" style="font-weight:600">&larr; Project website</a>
+   &nbsp;&middot;&nbsp;<a href="../?lang=zh" lang="zh-CN">中文网站</a>
+  </td>"""
+
+
+def link_back_to_site(api):
+    """Put a link to the website in the title bar of each top-level Doxygen page."""
+    linked = 0
+    for page in api.glob("*.html"):
+        html = page.read_text(encoding="utf-8")
+        start = html.find('<td id="projectalign">')
+        end = html.find("</td>", start)
+        if start < 0 or end < 0 or 'id="site-links"' in html:
+            continue
+        end += len("</td>")
+        page.write_text(html[:end] + "\n  " + SITE_LINK + html[end:], encoding="utf-8")
+        linked += 1
+    return linked
 
 
 def main():
