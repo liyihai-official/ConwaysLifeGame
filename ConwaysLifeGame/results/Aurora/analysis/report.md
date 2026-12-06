@@ -1,6 +1,6 @@
 # Conway scaling results: Aurora
 
-Generated 2026-12-06 11:53 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
+Generated 2026-12-06 13:35 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
 
 ## Jobs
 
@@ -156,6 +156,61 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | 3D | 4896 | 48 | 102 | 2304x2176x2048 | 3 | 2.0173 | 0.68 | 0.542 | 2652.1 | 2036.0 | 2.405 |
 | 3D | 6528 | 64 | 102 | 3072x2176x2048 | 3 | 1.9250 | 0.38 | 0.568 | 3705.6 | 2844.7 | 2.295 |
 
+## One node: where most of the efficiency goes
+
+Throughput of one node against the processes on it. `linear` is the one-process throughput times the processes; `time per cell vs 1 rank` = 1 / (of linear).
+
+- weak 2D, one node: with 102 processes the node reaches 0.644 of linear throughput (150.8 of 234.3 Gcell/s); each core takes 1.553× as long per cell as one process alone. Throughput stays within 5 % of linear up to 48 processes (105.2 Gcell/s) and keeps rising after that, so fully populated nodes give the most cell updates per node-hour.
+- weak 3D, one node: with 102 processes the node reaches 0.642 of linear throughput (50.3 of 78.3 Gcell/s); each core takes 1.558× as long per cell as one process alone. Throughput stays within 5 % of linear up to 32 processes (23.4 Gcell/s) and keeps rising after that, so fully populated nodes give the most cell updates per node-hour.
+- The per-core slowdown is the same in 2D (1.553×) and 3D (1.558×), although the full 3D node updates 3.0× fewer cells per second. With one-byte cells, an update reads about one byte and writes one in both cases (neighbouring rows or planes stay in cache), so 3D asks for roughly a third of the memory bandwidth of 2D: memory bandwidth alone does not explain the loss. Core frequency with every core busy and the shared caches are candidates; neither was measured in these runs.
+
+| scaling | dim | ranks | time (s) | Gcell/s per node | linear Gcell/s | of linear | time per cell vs 1 rank |
+|:---|:---|---:|---:|---:|---:|---:|---:|
+| strong | 2D | 1 | 45.5830 | 2.4 | 2.4 | 1.000 | 1.000 |
+| strong | 2D | 2 | 22.7879 | 4.7 | 4.7 | 1.000 | 1.000 |
+| strong | 2D | 4 | 11.4559 | 9.4 | 9.4 | 0.995 | 1.005 |
+| strong | 2D | 8 | 5.7532 | 18.7 | 18.8 | 0.990 | 1.010 |
+| strong | 2D | 16 | 2.9151 | 36.8 | 37.7 | 0.977 | 1.023 |
+| strong | 2D | 32 | 1.4462 | 74.2 | 75.4 | 0.985 | 1.015 |
+| strong | 2D | 48 | 1.0646 | 100.9 | 113.1 | 0.892 | 1.121 |
+| strong | 2D | 64 | 0.9031 | 118.9 | 150.8 | 0.789 | 1.268 |
+| strong | 2D | 80 | 0.8137 | 132.0 | 188.4 | 0.700 | 1.428 |
+| strong | 2D | 96 | 0.7411 | 144.9 | 226.1 | 0.641 | 1.561 |
+| strong | 2D | 102 | 0.7195 | 149.2 | 240.3 | 0.621 | 1.610 |
+| strong | 3D | 1 | 50.9486 | 0.9 | 0.9 | 1.000 | 1.000 |
+| strong | 3D | 2 | 26.1116 | 1.7 | 1.8 | 0.976 | 1.025 |
+| strong | 3D | 4 | 12.7267 | 3.6 | 3.6 | 1.001 | 0.999 |
+| strong | 3D | 8 | 7.1124 | 6.4 | 7.1 | 0.895 | 1.117 |
+| strong | 3D | 16 | 3.5727 | 12.7 | 14.2 | 0.891 | 1.122 |
+| strong | 3D | 32 | 1.7883 | 25.3 | 28.5 | 0.890 | 1.123 |
+| strong | 3D | 48 | 1.4002 | 32.4 | 42.7 | 0.758 | 1.319 |
+| strong | 3D | 64 | 1.2289 | 36.9 | 56.9 | 0.648 | 1.544 |
+| strong | 3D | 80 | 1.1128 | 40.7 | 71.1 | 0.572 | 1.747 |
+| strong | 3D | 96 | 1.0119 | 44.8 | 85.4 | 0.524 | 1.907 |
+| strong | 3D | 102 | 0.8272 | 54.8 | 90.7 | 0.604 | 1.656 |
+| weak | 2D | 1 | 1.4609 | 2.3 | 2.3 | 1.000 | 1.000 |
+| weak | 2D | 2 | 1.4725 | 4.6 | 4.6 | 0.992 | 1.008 |
+| weak | 2D | 4 | 1.4750 | 9.1 | 9.2 | 0.990 | 1.010 |
+| weak | 2D | 8 | 1.4770 | 18.2 | 18.4 | 0.989 | 1.011 |
+| weak | 2D | 16 | 1.4741 | 36.4 | 36.7 | 0.991 | 1.009 |
+| weak | 2D | 32 | 1.4844 | 72.3 | 73.5 | 0.984 | 1.016 |
+| weak | 2D | 48 | 1.5313 | 105.2 | 110.2 | 0.954 | 1.048 |
+| weak | 2D | 64 | 1.7837 | 120.4 | 147.0 | 0.819 | 1.221 |
+| weak | 2D | 80 | 2.0391 | 131.6 | 183.7 | 0.716 | 1.396 |
+| weak | 2D | 96 | 2.2266 | 144.7 | 220.5 | 0.656 | 1.524 |
+| weak | 2D | 102 | 2.2693 | 150.8 | 234.3 | 0.644 | 1.553 |
+| weak | 3D | 1 | 1.0927 | 0.8 | 0.8 | 1.000 | 1.000 |
+| weak | 3D | 2 | 1.1279 | 1.5 | 1.5 | 0.969 | 1.032 |
+| weak | 3D | 4 | 1.1381 | 2.9 | 3.1 | 0.960 | 1.041 |
+| weak | 3D | 8 | 1.1444 | 5.9 | 6.1 | 0.955 | 1.047 |
+| weak | 3D | 16 | 1.1445 | 11.7 | 12.3 | 0.955 | 1.047 |
+| weak | 3D | 32 | 1.1463 | 23.4 | 24.6 | 0.953 | 1.049 |
+| weak | 3D | 48 | 1.1622 | 34.6 | 36.8 | 0.940 | 1.064 |
+| weak | 3D | 64 | 1.3485 | 39.8 | 49.1 | 0.810 | 1.234 |
+| weak | 3D | 80 | 1.5618 | 43.0 | 61.4 | 0.700 | 1.429 |
+| weak | 3D | 96 | 1.6965 | 47.5 | 73.7 | 0.644 | 1.552 |
+| weak | 3D | 102 | 1.7021 | 50.3 | 78.3 | 0.642 | 1.558 |
+
 ## Intra-node vs inter-node efficiency
 
 `intra-node eff.` is the efficiency of the single-node run with the same ranks per node; `inter-node eff.` = efficiency / intra-node eff., i.e. N nodes at that ppn compared with one node at that ppn.
@@ -223,6 +278,67 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 3D | 102 | 32 | 3264 | 1.9459 | 0.562 | 0.642 | 0.875 |
 | weak | 3D | 102 | 48 | 4896 | 2.0173 | 0.542 | 0.642 | 0.844 |
 | weak | 3D | 102 | 64 | 6528 | 1.9250 | 0.568 | 0.642 | 0.884 |
+
+## Grain size: strong and weak scaling on one axis
+
+Fully populated nodes (102 processes each), ordered by the block each process owns. `vs 1 full node` and `vs 1 rank` compare the ns per cell update per core with one full node and with one process of the same series (`vs 1 full node` = 1 / inter-node eff.).
+
+- Strong and weak runs with the same block agree: 2D np=256 (3×86), 4,194,304 cells per process: 2.752 ms (strong) vs 2.764 ms (weak) per generation (+0.4 %).
+- strong 2D: the cost per cell stays within 15 % of one full node down to 657,930 cells per process (16 nodes); at the smallest block, 164,483 cells (64 nodes), it is 2.60× one full node. The time per generation is lowest at 32 nodes (0.279 ms) and does not fall with more nodes: 48 nodes 0.305 ms, 64 nodes 0.293 ms.
+- strong 3D: the cost per cell stays within 15 % of one full node down to 1,110,257 cells per process (4 nodes); at the smallest block, 69,391 cells (64 nodes), it is 3.49× one full node.
+- weak 2D, fixed 4,194,304 cells per process: 1.04–1.11× one full node from 2 to 64 nodes.
+- weak 3D, fixed 2,097,152 cells per process: 1.06–1.19× one full node from 2 to 64 nodes.
+
+| scaling | dim | nodes | ranks | cells/rank | ms/generation | ns/cell/gen/core | vs 1 full node | vs 1 rank |
+|:---|:---|---:|---:|---:|---:|---:|---:|---:|
+| strong | 2D | 1 | 102 | 10,526,881 | 7.195 | 0.684 | 1.000 | 1.610 |
+| strong | 2D | 2 | 204 | 5,263,440 | 3.638 | 0.691 | 1.011 | 1.628 |
+| strong | 2D | 3 | 306 | 3,508,960 | 2.362 | 0.673 | 0.985 | 1.585 |
+| strong | 2D | 4 | 408 | 2,631,720 | 1.783 | 0.678 | 0.991 | 1.596 |
+| strong | 2D | 6 | 612 | 1,754,480 | 1.287 | 0.733 | 1.073 | 1.727 |
+| strong | 2D | 8 | 816 | 1,315,860 | 1.006 | 0.765 | 1.119 | 1.802 |
+| strong | 2D | 12 | 1224 | 877,240 | 0.636 | 0.725 | 1.060 | 1.707 |
+| strong | 2D | 16 | 1632 | 657,930 | 0.501 | 0.762 | 1.114 | 1.794 |
+| strong | 2D | 24 | 2448 | 438,620 | 0.481 | 1.098 | 1.606 | 2.585 |
+| strong | 2D | 32 | 3264 | 328,965 | 0.279 | 0.847 | 1.240 | 1.996 |
+| strong | 2D | 48 | 4896 | 219,310 | 0.305 | 1.393 | 2.038 | 3.281 |
+| strong | 2D | 64 | 6528 | 164,483 | 0.293 | 1.779 | 2.603 | 4.191 |
+| strong | 3D | 1 | 102 | 4,441,028 | 8.272 | 1.863 | 1.000 | 1.656 |
+| strong | 3D | 2 | 204 | 2,220,514 | 4.314 | 1.943 | 1.043 | 1.727 |
+| strong | 3D | 3 | 306 | 1,480,343 | 2.931 | 1.980 | 1.063 | 1.760 |
+| strong | 3D | 4 | 408 | 1,110,257 | 2.298 | 2.070 | 1.111 | 1.840 |
+| strong | 3D | 6 | 612 | 740,171 | 1.681 | 2.271 | 1.219 | 2.019 |
+| strong | 3D | 8 | 816 | 555,128 | 1.329 | 2.394 | 1.285 | 2.129 |
+| strong | 3D | 12 | 1224 | 370,086 | 1.012 | 2.734 | 1.468 | 2.431 |
+| strong | 3D | 16 | 1632 | 277,564 | 0.797 | 2.871 | 1.541 | 2.553 |
+| strong | 3D | 24 | 2448 | 185,043 | 0.649 | 3.507 | 1.883 | 3.118 |
+| strong | 3D | 32 | 3264 | 138,782 | 0.546 | 3.934 | 2.112 | 3.498 |
+| strong | 3D | 48 | 4896 | 92,521 | 0.498 | 5.383 | 2.890 | 4.786 |
+| strong | 3D | 64 | 6528 | 69,391 | 0.451 | 6.499 | 3.489 | 5.778 |
+| weak | 2D | 1 | 102 | 4,194,304 | 2.837 | 0.676 | 1.000 | 1.553 |
+| weak | 2D | 2 | 204 | 4,194,304 | 2.952 | 0.704 | 1.041 | 1.617 |
+| weak | 2D | 3 | 306 | 4,194,304 | 2.970 | 0.708 | 1.047 | 1.626 |
+| weak | 2D | 4 | 408 | 4,194,304 | 3.047 | 0.727 | 1.074 | 1.669 |
+| weak | 2D | 6 | 612 | 4,194,304 | 2.990 | 0.713 | 1.054 | 1.637 |
+| weak | 2D | 8 | 816 | 4,194,304 | 3.026 | 0.721 | 1.067 | 1.657 |
+| weak | 2D | 12 | 1224 | 4,194,304 | 3.054 | 0.728 | 1.077 | 1.673 |
+| weak | 2D | 16 | 1632 | 4,194,304 | 3.015 | 0.719 | 1.063 | 1.651 |
+| weak | 2D | 24 | 2448 | 4,194,304 | 3.051 | 0.727 | 1.076 | 1.671 |
+| weak | 2D | 32 | 3264 | 4,194,304 | 3.081 | 0.735 | 1.086 | 1.687 |
+| weak | 2D | 48 | 4896 | 4,194,304 | 3.138 | 0.748 | 1.106 | 1.718 |
+| weak | 2D | 64 | 6528 | 4,194,304 | 3.147 | 0.750 | 1.110 | 1.724 |
+| weak | 3D | 1 | 102 | 2,097,152 | 4.255 | 2.029 | 1.000 | 1.558 |
+| weak | 3D | 2 | 204 | 2,097,152 | 4.504 | 2.148 | 1.058 | 1.649 |
+| weak | 3D | 3 | 306 | 2,097,152 | 4.530 | 2.160 | 1.065 | 1.658 |
+| weak | 3D | 4 | 408 | 2,097,152 | 4.654 | 2.219 | 1.094 | 1.704 |
+| weak | 3D | 6 | 612 | 2,097,152 | 4.551 | 2.170 | 1.070 | 1.666 |
+| weak | 3D | 8 | 816 | 2,097,152 | 4.605 | 2.196 | 1.082 | 1.686 |
+| weak | 3D | 12 | 1224 | 2,097,152 | 4.587 | 2.187 | 1.078 | 1.679 |
+| weak | 3D | 16 | 1632 | 2,097,152 | 4.698 | 2.240 | 1.104 | 1.720 |
+| weak | 3D | 24 | 2448 | 2,097,152 | 4.674 | 2.229 | 1.098 | 1.711 |
+| weak | 3D | 32 | 3264 | 2,097,152 | 4.865 | 2.320 | 1.143 | 1.781 |
+| weak | 3D | 48 | 4896 | 2,097,152 | 5.043 | 2.405 | 1.185 | 1.846 |
+| weak | 3D | 64 | 6528 | 2,097,152 | 4.813 | 2.295 | 1.131 | 1.762 |
 
 ## Decomposition and halo model
 
@@ -329,6 +445,73 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 3D | 4896 | 102 | 18x17x16 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 40.9 | 4466.7 | 1936 | 907.0 |
 | weak | 3D | 6528 | 102 | 24x17x16 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 40.9 | 4466.7 | 1936 | 950.4 |
 
+## Time to solution: wall time per run
+
+- Wall time per run (end of the previous run of the same job to the end of this one, 1 s resolution) is known for 285 of 287 runs; for the others the run before it failed or ran in another job. It includes the job-step launch, MPI start-up, the initial state and teardown besides the timed loop.
+- strong 2D: 8 s per run on 1 node (1.07 Gcells) → 11 s on 64 nodes (1.07 Gcells), of which 0.029 s (0.27 %) is the timed evolve.
+- strong 3D: 4 s per run on 1 node (0.45 Gcells) → 7 s on 64 nodes (0.45 Gcells), of which 0.045 s (0.64 %) is the timed evolve.
+- weak 2D: 6 s per run on 1 node (0.43 Gcells) → 140 s on 64 nodes (27.38 Gcells), of which 2.518 s (1.80 %) is the timed evolve.
+- weak 3D: 5 s per run on 1 node (0.21 Gcells) → 49 s on 64 nodes (13.69 Gcells), of which 1.925 s (3.93 %) is the timed evolve.
+- Time outside the timed loop ≈ a + c·nodes + b·global cells with a = 1.86 s, c = 0.087 s per node, b = 4.84 ns (2D), 3.05 ns (3D) per global cell (R² = 0.996, RMS residual 1.3 s over 285 runs).
+- The b term is the initial state: every rank draws the random value of every global cell and keeps only its own block (`conway2D.cc`, `conway3D.cc`), so it follows the global grid, not the block per rank. It lies outside the timed loop and does not change the scaling results, but it is about 132 s of each 140-s weak 2D run on 64 nodes.
+
+| scaling | dim | nodes | ranks | global Gcells | runs | wall s/run | evolve s | evolve % | outside s | model outside s | model init s |
+|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| strong | 2D | 1 | 102 | 1.07 | 2 | 8 | 0.722 | 9.02 | 7.3 | 7.1 | 5.2 |
+| strong | 2D | 2 | 204 | 1.07 | 3 | 9 | 0.364 | 4.04 | 8.6 | 7.2 | 5.2 |
+| strong | 2D | 3 | 306 | 1.07 | 3 | 9 | 0.236 | 2.62 | 8.8 | 7.3 | 5.2 |
+| strong | 2D | 4 | 408 | 1.07 | 3 | 9 | 0.178 | 1.98 | 8.8 | 7.4 | 5.2 |
+| strong | 2D | 6 | 612 | 1.07 | 3 | 9 | 0.129 | 1.43 | 8.9 | 7.6 | 5.2 |
+| strong | 2D | 8 | 816 | 1.07 | 3 | 9 | 0.101 | 1.12 | 8.9 | 7.8 | 5.2 |
+| strong | 2D | 12 | 1224 | 1.07 | 3 | 9 | 0.064 | 0.71 | 8.9 | 8.1 | 5.2 |
+| strong | 2D | 16 | 1632 | 1.07 | 3 | 9 | 0.050 | 0.56 | 9.0 | 8.4 | 5.2 |
+| strong | 2D | 24 | 2448 | 1.07 | 3 | 10 | 0.048 | 0.48 | 10.0 | 9.1 | 5.2 |
+| strong | 2D | 32 | 3264 | 1.07 | 3 | 11 | 0.028 | 0.25 | 11.0 | 9.8 | 5.2 |
+| strong | 2D | 48 | 4896 | 1.07 | 3 | 11 | 0.031 | 0.28 | 11.0 | 11.2 | 5.2 |
+| strong | 2D | 64 | 6528 | 1.07 | 3 | 11 | 0.029 | 0.27 | 11.0 | 12.6 | 5.2 |
+| strong | 3D | 1 | 102 | 0.45 | 3 | 4 | 0.827 | 20.68 | 3.2 | 3.3 | 1.4 |
+| strong | 3D | 2 | 204 | 0.45 | 3 | 5 | 0.431 | 8.63 | 4.6 | 3.4 | 1.4 |
+| strong | 3D | 3 | 306 | 0.45 | 3 | 6 | 0.293 | 4.88 | 5.7 | 3.5 | 1.4 |
+| strong | 3D | 4 | 408 | 0.45 | 3 | 5 | 0.230 | 4.60 | 4.8 | 3.6 | 1.4 |
+| strong | 3D | 6 | 612 | 0.45 | 3 | 6 | 0.168 | 2.80 | 5.8 | 3.8 | 1.4 |
+| strong | 3D | 8 | 816 | 0.45 | 3 | 6 | 0.133 | 2.22 | 5.9 | 3.9 | 1.4 |
+| strong | 3D | 12 | 1224 | 0.45 | 3 | 5 | 0.101 | 2.02 | 4.9 | 4.3 | 1.4 |
+| strong | 3D | 16 | 1632 | 0.45 | 3 | 6 | 0.080 | 1.33 | 5.9 | 4.6 | 1.4 |
+| strong | 3D | 24 | 2448 | 0.45 | 3 | 6 | 0.065 | 1.08 | 5.9 | 5.3 | 1.4 |
+| strong | 3D | 32 | 3264 | 0.45 | 3 | 7 | 0.055 | 0.78 | 6.9 | 6.0 | 1.4 |
+| strong | 3D | 48 | 4896 | 0.45 | 3 | 7 | 0.050 | 0.71 | 7.0 | 7.4 | 1.4 |
+| strong | 3D | 64 | 6528 | 0.45 | 3 | 7 | 0.045 | 0.64 | 7.0 | 8.8 | 1.4 |
+| weak | 2D | 1 | 102 | 0.43 | 3 | 6 | 2.269 | 37.82 | 3.7 | 4.0 | 2.1 |
+| weak | 2D | 2 | 204 | 0.86 | 3 | 10 | 2.362 | 23.62 | 7.6 | 6.2 | 4.1 |
+| weak | 2D | 3 | 306 | 1.28 | 3 | 12 | 2.376 | 19.80 | 9.6 | 8.3 | 6.2 |
+| weak | 2D | 4 | 408 | 1.71 | 3 | 14 | 2.438 | 17.41 | 11.6 | 10.5 | 8.3 |
+| weak | 2D | 6 | 612 | 2.57 | 3 | 18 | 2.392 | 13.29 | 15.6 | 14.8 | 12.4 |
+| weak | 2D | 8 | 816 | 3.42 | 3 | 23 | 2.421 | 10.52 | 20.6 | 19.1 | 16.6 |
+| weak | 2D | 12 | 1224 | 5.13 | 3 | 31 | 2.443 | 7.88 | 28.6 | 27.7 | 24.8 |
+| weak | 2D | 16 | 1632 | 6.85 | 3 | 39 | 2.412 | 6.18 | 36.6 | 36.4 | 33.1 |
+| weak | 2D | 24 | 2448 | 10.27 | 3 | 56 | 2.441 | 4.36 | 53.6 | 53.6 | 49.7 |
+| weak | 2D | 32 | 3264 | 13.69 | 3 | 74 | 2.465 | 3.33 | 71.5 | 70.9 | 66.2 |
+| weak | 2D | 48 | 4896 | 20.54 | 3 | 110 | 2.510 | 2.28 | 107.5 | 105.4 | 99.4 |
+| weak | 2D | 64 | 6528 | 27.38 | 3 | 140 | 2.518 | 1.80 | 137.5 | 139.9 | 132.5 |
+| weak | 3D | 1 | 102 | 0.21 | 3 | 5 | 1.702 | 34.04 | 3.3 | 2.6 | 0.7 |
+| weak | 3D | 2 | 204 | 0.43 | 3 | 7 | 1.802 | 25.74 | 5.2 | 3.3 | 1.3 |
+| weak | 3D | 3 | 306 | 0.64 | 3 | 7 | 1.812 | 25.89 | 5.2 | 4.1 | 2.0 |
+| weak | 3D | 4 | 408 | 0.86 | 3 | 8 | 1.862 | 23.27 | 6.1 | 4.8 | 2.6 |
+| weak | 3D | 6 | 612 | 1.28 | 3 | 10 | 1.821 | 18.21 | 8.2 | 6.3 | 3.9 |
+| weak | 3D | 8 | 816 | 1.71 | 3 | 11 | 1.842 | 16.74 | 9.2 | 7.8 | 5.2 |
+| weak | 3D | 12 | 1224 | 2.57 | 3 | 14 | 1.835 | 13.11 | 12.1 | 10.7 | 7.8 |
+| weak | 3D | 16 | 1632 | 3.42 | 3 | 17 | 1.879 | 11.05 | 15.1 | 13.7 | 10.4 |
+| weak | 3D | 24 | 2448 | 5.13 | 1 | 23 | 1.874 | 8.15 | 21.1 | 19.6 | 15.6 |
+| weak | 3D | 32 | 3264 | 6.85 | 3 | 28 | 1.946 | 6.95 | 26.1 | 25.5 | 20.9 |
+| weak | 3D | 48 | 4896 | 10.27 | 3 | 39 | 2.017 | 5.17 | 37.0 | 37.3 | 31.3 |
+| weak | 3D | 64 | 6528 | 13.69 | 3 | 49 | 1.925 | 3.93 | 47.1 | 49.2 | 41.7 |
+
+## Further work
+
+- **Split the evolve time into phases and report every rank, not only the slowest.** Each generation of `conway::evolve` posts the halo receives and sends, updates the interior while the messages are in flight, waits in `finish_halo_exchange` (`MPI_Waitall`) and then updates the boundary. Only the per-rank sum of the whole call, reduced with `MPI_MAX`, is logged now. Accumulate the four phases (post, interior, wait, boundary) per rank, reduce each with the minimum, mean and maximum over ranks (or write all ranks), and parse them in `conway_logs.py`.
+- Questions it answers: how much of the strong-scaling loss across nodes is waiting for halos rather than computing; why strong 2D stops getting faster at about 0.3 ms per generation from 32 nodes on; whether the 24-node 2D dip comes from a few slow ranks or nodes (maximum well above the mean) or is uniform; and how much of the halo exchange the interior update actually hides with one thread per rank.
+- Runs needed: the strong-scaling points at 1, 16, 24, 32, 48 and 64 nodes, 2D and 3D, three repetitions each. Strong-scaling runs take about 10 s each including start-up (see the wall-time section), so this costs little compared with the weak-scaling runs.
+
 ## Figures
 
 Drawn at their printed width; `figures/figures.tex` holds the LaTeX figure environments with these captions.
@@ -345,11 +528,23 @@ Drawn at their printed width; `figures/figures.tex` holds the LaTeX figure envir
 
 *Figure 3. Parallel efficiency against processes per node on Aurora, relative to one process. Lines: one node; error bars span the fastest and slowest run. Open markers: runs on several nodes with fewer than 102 processes per node (nodes × processes per node: 2 × 64, 3 × 86). Runs on fully populated nodes are in the node_scaling figure.*
 
+![single_node](figures/single_node.png)
+
+*Figure 4. Weak scaling on one Aurora node: cell updates per second of the whole node against the processes on it (2D: 2048² cells per process, 800 generations; 3D: 128³ cells per process, 400 generations). Dotted: one process times the number of processes. With 102 processes each core works 1.55× (2D) and 1.56× (3D) slower than alone, although the 3D node updates 3.0× fewer cells per second.*
+
 ![node_scaling](figures/node_scaling.png)
 
-*Figure 4. Inter-node efficiency on Aurora with fully populated nodes (102 processes each), relative to one node: strong t1/(N·tN), weak t1/tN.*
+*Figure 5. Inter-node efficiency on Aurora with fully populated nodes (102 processes each), relative to one node: strong t1/(N·tN), weak t1/tN.*
+
+![grain_size](figures/grain_size.png)
+
+*Figure 6. Cost of one cell update per core against the block each process owns, on fully populated Aurora nodes (102 processes each). Strong scaling (filled, labelled with the number of nodes) shrinks the block as nodes are added; weak scaling (open) keeps it fixed. Dotted: one process; dash-dotted: one full node. Medians of 2-3 runs.*
 
 ![halo_model](figures/halo_model.png)
 
-*Figure 5. Halo-exchange model for strong scaling, computed from the logged domain decomposition: (a) halo cells sent per owned cell by the busiest process; (b) bytes per second leaving the busiest node, averaged over the evolve time, with processes placed on nodes in consecutive blocks of 102.*
+*Figure 7. Halo-exchange model for strong scaling, computed from the logged domain decomposition: (a) halo cells sent per owned cell by the busiest process; (b) bytes per second leaving the busiest node, averaged over the evolve time, with processes placed on nodes in consecutive blocks of 102.*
+
+![wall_time](figures/wall_time.png)
+
+*Figure 8. Wall time per run on fully populated Aurora nodes: the time from the end of the previous run of the same job to the end of this one (timestamps of 1 s), so it holds the job-step launch, MPI start-up, the initial state and teardown besides the timed loop. Filled: strong scaling; open: weak scaling. (a) Dotted: timed loop plus the fitted time outside it, a + c·nodes + b·global cells, with a = 1.9 s, c = 0.087 s per node and b = 4.8 ns (2D), 3.0 ns (3D) per global cell. (b) Timed evolve time as a share of the wall time.*
 

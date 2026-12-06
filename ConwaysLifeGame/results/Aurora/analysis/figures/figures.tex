@@ -24,6 +24,13 @@
 
 \begin{figure}[t]
   \centering
+  \includegraphics[width=\columnwidth]{single_node}
+  \caption{Weak scaling on one Aurora node: cell updates per second of the whole node against the processes on it (2D: $2048^2$ cells per process, 800 generations; 3D: $128^3$ cells per process, 400 generations). Dotted: one process times the number of processes. With 102 processes each core works 1.55$\times$ (2D) and 1.56$\times$ (3D) slower than alone, although the 3D node updates 3.0$\times$ fewer cells per second.}
+  \label{fig:single_node}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
   \includegraphics[width=\columnwidth]{node_scaling}
   \caption{Inter-node efficiency on Aurora with fully populated nodes (102 processes each), relative to one node: strong $t_1/(N\,t_N)$, weak $t_1/t_N$.}
   \label{fig:node_scaling}
@@ -31,7 +38,21 @@
 
 \begin{figure*}[t]
   \centering
+  \includegraphics[width=\textwidth]{grain_size}
+  \caption{Cost of one cell update per core against the block each process owns, on fully populated Aurora nodes (102 processes each). Strong scaling (filled, labelled with the number of nodes) shrinks the block as nodes are added; weak scaling (open) keeps it fixed. Dotted: one process; dash-dotted: one full node. Medians of 2-3 runs.}
+  \label{fig:grain_size}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
   \includegraphics[width=\textwidth]{halo_model}
   \caption{Halo-exchange model for strong scaling, computed from the logged domain decomposition: (a) halo cells sent per owned cell by the busiest process; (b) bytes per second leaving the busiest node, averaged over the evolve time, with processes placed on nodes in consecutive blocks of 102.}
   \label{fig:halo_model}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{wall_time}
+  \caption{Wall time per run on fully populated Aurora nodes: the time from the end of the previous run of the same job to the end of this one (timestamps of 1 s), so it holds the job-step launch, MPI start-up, the initial state and teardown besides the timed loop. Filled: strong scaling; open: weak scaling. (a) Dotted: timed loop plus the fitted time outside it, a + c$\cdot$nodes + b$\cdot$global cells, with a = 1.9 s, c = 0.087 s per node and b = 4.8 ns (2D), 3.0 ns (3D) per global cell. (b) Timed evolve time as a share of the wall time.}
+  \label{fig:wall_time}
 \end{figure*}
