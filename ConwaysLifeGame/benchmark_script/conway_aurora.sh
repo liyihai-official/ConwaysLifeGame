@@ -12,12 +12,13 @@
 #
 #   bash benchmark_script/conway_aurora.sh build         # login node: build into build-aurora/
 #   DRY=1 bash benchmark_script/conway_aurora.sh submit  # preview jobs, estimates, qsub lines
-#   bash benchmark_script/conway_aurora.sh submit        # one PBS job per node count (1-16 nodes)
+#   bash benchmark_script/conway_aurora.sh submit        # one PBS job per node count (1-64 nodes)
 #   bash benchmark_script/conway_aurora.sh summary       # median times, speedup, efficiency
 #
 # `submit` skips node counts whose runs are all in $RESULTS already, and jobs of the same
-# name that are still queued or running, and submits at most MAX_JOBS jobs to the queue
-# (capacity allows 5 per user). Run it again later for the rest, or let it wait:
+# name that are still queued or running. Jobs of up to 16 nodes go to capacity (5 jobs per
+# user), larger ones to debug-scaling (1 job per user, 1 hour), and every job stays in one
+# rack (64 nodes). Run it again later for the rest, or let it keep submitting:
 #   WAIT=1 nohup bash benchmark_script/conway_aurora.sh submit > submit.log 2>&1 &
 #
 # Pilot first (sizes are uncertain): a short 1-node job on the debug queue, then use the
@@ -30,7 +31,8 @@
 #
 # Settings (environment variables; shapes use "x", 2D is YxX, 3D is ZxYxX):
 #   NPS          total MPI process counts     (1 2 4 8 16 32 48 64 80 96 102 128 204 256 306
-#                                              408 612 816 1224 1632, i.e. up to 16 nodes)
+#                                              408 612 816 1224 1632 2448 3264 4896 6528,
+#                                              i.e. up to 64 nodes)
 #   DIMS         "2D 3D"     SCALING  "strong weak"     REPS  repetitions per point (3)
 #   strong: fixed global grid     SHAPE_2D=32768x32768 GENS_2D=100   SHAPE_3D=768x768x768 GENS_3D=100
 #   weak:   fixed grid per rank   WEAK_LOCAL_2D=2048x2048 WEAK_GENS_2D=800
@@ -38,10 +40,11 @@
 #   CHECK=1      run tests/conway_correctness once per np before timing it
 #   BUILD_DIR=build-aurora  RESULTS=results/Aurora/conway  NOGPU=1 (MPIR_CVAR_ENABLE_GPU=0)
 # Submit only:
-#   ACCOUNT=dist_relational_alg  QUEUE=capacity  WALLTIME=H:MM:SS (default: from estimate)
+#   ACCOUNT=dist_relational_alg  WALLTIME=H:MM:SS (default: from estimate, capped at the
+#   queue's limit)  QUEUE=auto (capacity up to 16 nodes, debug-scaling above) or one queue
 #   GROUP=tier0|none (keep a job's nodes in one rack)  MAIL_TO=address (mail on abort/end;
 #   not MAIL, which Linux login shells already set to the local mailbox file)
-#   MAX_JOBS (queued + running jobs allowed in QUEUE: capacity 5, debug/debug-scaling 1)
+#   MAX_JOBS (queued + running jobs per queue: capacity 5, debug/debug-scaling 1)
 #   WAIT=1 WAIT_SEC=300 (keep polling until every pending node count is submitted)
 #   NS_2D=0.43 NS_3D=1.22 INIT_NS=5 LAUNCH_SEC=5 (estimate inputs: ns per cell-generation per
 #   core, ns per global cell for initialization, seconds per mpiexec launch)
@@ -53,7 +56,7 @@
 
 set -u -o pipefail
 
-NPS=${NPS:-"1 2 4 8 16 32 48 64 80 96 102 128 204 256 306 408 612 816 1224 1632"}
+NPS=${NPS:-"1 2 4 8 16 32 48 64 80 96 102 128 204 256 306 408 612 816 1224 1632 2448 3264 4896 6528"}
 PPN_MAX=${PPN_MAX:-102}
 DIMS=${DIMS:-"2D 3D"}
 SCALING=${SCALING:-"strong weak"}
@@ -195,10 +198,25 @@ queue_node_limit() {  # queue nodes -> fails with a message if the queue does no
   esac
 }
 
+queue_for() {  # nodes -> queue: QUEUE, or by job size when QUEUE=auto
+  local q=${QUEUE:-auto}
+  if [[ $q == auto ]]; then if (( $1 <= 16 )); then q=capacity; else q=debug-scaling; fi; fi
+  echo "$q"
+}
+
+max_jobs_for() {  # queue -> jobs one user may have queued or running there (ALCF limits)
+  if [[ -n ${MAX_JOBS:-} ]]; then echo "$MAX_JOBS"; return; fi
+  case $1 in capacity) echo 5 ;; debug|debug-scaling) echo 1 ;; *) echo 100 ;; esac
+}
+
+queue_max_wall() {  # queue -> longest walltime in seconds, 0 when unknown
+  case $1 in debug|debug-scaling) echo 3600 ;; capacity) echo $(( 168 * 3600 )) ;; *) echo 0 ;; esac
+}
+
 do_submit() {
   validate_settings
   in_project_root || die "run from the project root (the folder with CMakeLists.txt)"
-  local dry=${DRY:-0} account=${ACCOUNT:-dist_relational_alg} queue=${QUEUE:-capacity}
+  local dry=${DRY:-0} account=${ACCOUNT:-dist_relational_alg}
   local group=${GROUP:-tier0} script
   script=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")
   if (( ! dry )); then
@@ -209,30 +227,39 @@ do_submit() {
     command -v qsub > /dev/null || die "qsub not found (run on an Aurora login node)"
   fi
 
-  local -A by_nodes=() submitted=()
-  local np n msg
+  local -A by_nodes=() submitted=() queue_of=() active=()
+  local np n q msg
   for np in $NPS; do n=$(nodes_for "$np"); by_nodes[$n]+="${by_nodes[$n]:+ }$np"; done
-  for n in "${!by_nodes[@]}"; do msg=$(queue_node_limit "$queue" "$n") || die "nodes=$n: $msg (QUEUE=$queue)"; done
-
-  local max_jobs=${MAX_JOBS:-}
-  if [[ -z $max_jobs ]]; then
-    case $queue in capacity) max_jobs=5 ;; debug|debug-scaling) max_jobs=1 ;; *) max_jobs=100 ;; esac
-  fi
+  for n in "${!by_nodes[@]}"; do
+    q=$(queue_for "$n"); queue_of[$n]=$q
+    msg=$(queue_node_limit "$q" "$n") || die "nodes=$n: $msg (QUEUE=${QUEUE:-auto})"
+    if (( n > 64 )) && [[ $group == tier0 ]]; then
+      die "nodes=$n: a rack holds 64 nodes, so GROUP=tier0 can never place this job"
+    fi
+  done
   local user=${USER:-$(id -un)} can_query=0
   (( ! dry )) && command -v qselect > /dev/null && can_query=1
 
-  echo "account=$account queue=$queue (max $max_jobs jobs) scaling=($SCALING) dims=($DIMS) reps=$REPS check=$CHECK"
+  local qdesc=${QUEUE:-auto}
+  [[ $qdesc == auto ]] && qdesc="auto (capacity up to 16 nodes, max $(max_jobs_for capacity) jobs; debug-scaling above, max $(max_jobs_for debug-scaling) job, 1 h)"
+  echo "account=$account queue=$qdesc"
+  echo "scaling=($SCALING) dims=($DIMS) reps=$REPS check=$CHECK placement=$([[ $group == tier0 ]] && echo 'one rack per job' || echo any)"
   echo "strong: 2D $SHAPE_2D x $GENS_2D gen, 3D $SHAPE_3D x $GENS_3D gen"
   echo "weak (per rank): 2D $WEAK_LOCAL_2D x $WEAK_GENS_2D gen, 3D $WEAK_LOCAL_3D x $WEAK_GENS_3D gen"
   echo "estimate inputs: NS_2D=${NS_2D:-0.43} NS_3D=${NS_3D:-1.22} ns/cell/gen/core, INIT_NS=${INIT_NS:-5}, LAUNCH_SEC=${LAUNCH_SEC:-5}"
 
-  local pass=0 waiting active node_sec=0
+  local pass=0 waiting node_sec=0 waitq=""
   while :; do
-    pass=$(( pass + 1 )); waiting=0; active=0
-    (( can_query )) && active=$(qselect -u "$user" -q "$queue" 2> /dev/null | wc -l)
+    pass=$(( pass + 1 )); waiting=0; waitq=""; active=()
+    if (( can_query )); then
+      for q in $(printf '%s\n' "${queue_of[@]}" | sort -u); do
+        active[$q]=$(qselect -u "$user" -q "$q" 2> /dev/null | wc -l)
+      done
+    fi
     for n in $(printf '%s\n' "${!by_nodes[@]}" | sort -n); do
       [[ -n ${submitted[$n]:-} ]] && continue
-      local name=conway_n$n pending nps est wall place runs checks
+      q=${queue_of[$n]}
+      local name=conway_n$n pending nps est wall place runs checks cap capped=0 max
       pending=$(for np in ${by_nodes[$n]}; do pending_for "$np"; done)
       if [[ -z $pending ]]; then
         (( pass == 1 )) && printf '\nnodes=%s  np: %s  DONE already\n' "$n" "${by_nodes[$n]}"
@@ -245,47 +272,59 @@ do_submit() {
       nps=$(awk '{ print $1 }' <<< "$pending" | uniq | paste -sd' ' -)
       checks=$(grep -c ' check$' <<< "$pending"); runs=$(( $(wc -l <<< "$pending") - checks ))
       est=$(estimate_seconds <<< "$pending")
+      (( pass == 1 )) && node_sec=$(( node_sec + n * est ))
       if [[ -n ${WALLTIME:-} ]]; then wall=$WALLTIME
-      else  # twice the estimate plus 10 minutes, at least 15 minutes, in 5-minute steps
+      else  # twice the estimate plus 10 minutes, at least 15 minutes, in 5-minute steps,
+            # no longer than the queue allows
         local sec=$(( est * 2 + 600 )); (( sec < 900 )) && sec=900
-        wall=$(hms $(( (sec + 299) / 300 * 300 )))
+        sec=$(( (sec + 299) / 300 * 300 ))
+        cap=$(queue_max_wall "$q")
+        if (( cap > 0 && sec > cap )); then sec=$cap; capped=1; fi
+        wall=$(hms "$sec")
       fi
-      if (( can_query && active >= max_jobs )); then
+      max=$(max_jobs_for "$q")
+      if (( can_query && ${active[$q]:-0} >= max )); then
         (( pass == 1 )) && printf '\nnodes=%s  np: %s  WAITING: %d jobs already in %s (max %d)\n' \
-          "$n" "$nps" "$active" "$queue" "$max_jobs"
-        waiting=1; continue
+          "$n" "$nps" "${active[$q]:-0}" "$q" "$max"
+        waiting=1; [[ " $waitq " == *" $q "* ]] || waitq+="${waitq:+ }$q"; continue
       fi
       place=scatter; [[ $group == tier0 ]] && place=scatter:group=tier0
       local fwd="" v  # this job runs only its own process counts that still have work
       for v in "${FORWARD[@]}"; do
         if [[ $v == NPS ]]; then fwd+="${fwd:+,}NPS=$nps"; else fwd+="${fwd:+,}$v=${!v}"; fi
       done
-      local cmd=(qsub -A "$account" -q "$queue" -l "select=$n" -l "walltime=$wall" -l "place=$place"
+      local cmd=(qsub -A "$account" -q "$q" -l "select=$n" -l "walltime=$wall" -l "place=$place"
                  -N "$name" -v "$fwd")
       [[ -n ${MAIL_TO:-} ]] && cmd+=(-M "$MAIL_TO" -m ae)
       cmd+=("$script")
-      printf '\nnodes=%s  np: %s  (%d runs, %d checks to do)  estimate ~%s  walltime %s\n' \
-        "$n" "$nps" "$runs" "$checks" "$(hms "$est")" "$wall"
+      printf '\nnodes=%s  np: %s  (%d runs, %d checks to do)  %s  estimate ~%s  walltime %s\n' \
+        "$n" "$nps" "$runs" "$checks" "$q" "$(hms "$est")" "$wall"
+      if (( capped )); then
+        if (( est + 300 > cap )); then
+          echo "  NOTE: the estimate does not fit in $q's $(hms "$cap"); the job stops early and a resubmission resumes it"
+        else
+          echo "  NOTE: walltime capped at $q's limit of $(hms "$cap")"
+        fi
+      fi
       for np in $nps; do
         local p; p=$(ppn_for "$np")
         printf '  np=%-4s %3d ranks/node  cores %s\n' "$np" "$p" "$(bind_desc "$p")"
       done
-      node_sec=$(( node_sec + n * est ))
       if (( dry )); then
         printf '  DRY:'; printf ' %q' "${cmd[@]}"; echo
       else
         "${cmd[@]}" || die "qsub failed for nodes=$n"
-        active=$(( active + 1 ))
+        active[$q]=$(( ${active[$q]:-0} + 1 ))
       fi
       submitted[$n]=yes
     done
-    (( pass == 1 )) && printf '\nestimated node-hours for the jobs above: %.1f\n' "$(awk -v s="$node_sec" 'BEGIN { print s / 3600 }')"
+    (( pass == 1 )) && printf '\nestimated node-hours for all pending jobs: %.1f\n' "$(awk -v s="$node_sec" 'BEGIN { print s / 3600 }')"
     (( waiting )) || break
     if (( ! ${WAIT:-0} )); then
-      echo "Some node counts wait for a free slot in $queue; run the same command again later (or add WAIT=1)."
+      echo "Some node counts wait for a free slot in: $waitq. Run the same command again later, or add WAIT=1."
       break
     fi
-    echo "$(now) waiting ${WAIT_SEC:-300}s for a free slot in $queue ..."
+    echo "$(now) waiting ${WAIT_SEC:-300}s for a free slot in: $waitq ..."
     sleep "${WAIT_SEC:-300}"
   done
 }
