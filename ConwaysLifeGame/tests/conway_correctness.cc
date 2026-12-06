@@ -112,14 +112,24 @@ int check_type(int ranks)
   return check_dimension<T, 2>(ranks) + check_dimension<T, 3>(ranks);
 }
 
-int check_tile_edges()
+int check_tile_edges(int ranks)
 {
   // Cross multiple tiles and exercise incomplete trailing tiles. Use byte cells
   // for these larger oracle worlds; the small cases still cover all six types.
   const size_t x = CONWAY_TILE_X > 0 ? CONWAY_TILE_X + 9 : 139;
   const size_t y = CONWAY_TILE_Y > 0 ? CONWAY_TILE_Y + 5 : 35;
-  return check_case<uint8_t, 2>(multi_array::multi_array_shape<2>(y, x), 2) +
-         check_case<uint8_t, 3>(multi_array::multi_array_shape<3>(7, y, x), 2);
+  // Each extent must be at least the number of ranks along that axis, or the
+  // Cartesian decomposition aborts (102 ranks put 17 along Z in 3D, 128 put 8).
+  std::array<int, 2> dims2{};
+  std::array<int, 3> dims3{};
+  MPI_Dims_create(ranks, 2, dims2.data());
+  MPI_Dims_create(ranks, 3, dims3.data());
+  const auto fit = [](size_t extent, int axis_ranks)
+  { return std::max(extent, static_cast<size_t>(axis_ranks)); };
+  return check_case<uint8_t, 2>(multi_array::multi_array_shape<2>(
+                                  fit(y, dims2[0]), fit(x, dims2[1])), 2) +
+         check_case<uint8_t, 3>(multi_array::multi_array_shape<3>(
+                                  fit(7, dims3[0]), fit(y, dims3[1]), fit(x, dims3[2])), 2);
 }
 
 // Fill the owned cells with their global ids and poison the halos, run one
@@ -225,7 +235,7 @@ int main(int argc, char** argv)
       check_type<int>(ranks) +
       check_type<long>(ranks) +
       check_type<float>(ranks) +
-      check_type<double>(ranks) + check_tile_edges(),
+      check_type<double>(ranks) + check_tile_edges(ranks),
     check_exchanges<2>(ranks) + check_exchanges<3>(ranks),
     check_multiarray()};
 
