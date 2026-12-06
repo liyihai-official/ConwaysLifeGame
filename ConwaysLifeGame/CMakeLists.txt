@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(ConwayExtreme LANGUAGES CXX)
+project(ConwaysLifeGame LANGUAGES CXX)
 
 set(PROJECT_AUTHOR "Yihai Li")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

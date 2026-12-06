@@ -1,4 +1,4 @@
-# ConwayExtreme: Parallel 2D / 3D Game of Life
+# Conways Life Game: Parallel 2D / 3D Game of Life
 
 **[English](#english-version)** | **[中文](#chinese-version)**
 

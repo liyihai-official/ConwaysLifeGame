@@ -1,6 +1,6 @@
 DOXYFILE_ENCODING      = UTF-8
 
-PROJECT_NAME           = ConwayExtreme
+PROJECT_NAME           = "Conways Life Game"
 
 PROJECT_NUMBER         =
 
