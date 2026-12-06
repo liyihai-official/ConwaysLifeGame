@@ -96,14 +96,16 @@ void evolve(mpi_array::array_cartesian<T, 2>& grid)
   const size_t y_tiles = ny > 2 ? (ny - 3) / CONWAY_TILE_Y + 1 : 0;
 #endif
 
+  // Post every face, edge and corner message before computing.
   grid.begin_halo_exchange();
 
 #ifdef _OPENMP
 #pragma omp parallel
 #endif
   {
-    // Strict interior never reads receive buffers. nowait allows the MPI
-    // thread to finish communication while workers complete their chunks.
+    // The strict interior never reads halo cells, so the whole exchange stays
+    // in flight while it is computed. nowait lets the MPI thread wait for the
+    // exchange while workers complete their chunks.
 #if CONWAY_TILE_X > 0
 #ifdef _OPENMP
 #pragma omp for collapse(2) schedule(static) nowait
@@ -167,6 +169,7 @@ void evolve(mpi_array::array_cartesian<T, 3>& grid)
   const size_t y_tiles = ny > 2 ? (ny - 3) / CONWAY_TILE_Y + 1 : 0;
 #endif
 
+  // Post all 26 neighbor messages before computing (see the 2D overload).
   grid.begin_halo_exchange();
 
 #ifdef _OPENMP

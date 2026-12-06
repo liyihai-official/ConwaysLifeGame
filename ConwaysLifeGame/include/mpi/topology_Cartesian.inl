@@ -207,8 +207,7 @@ template <typename T, size_t NumD>
 array_cartesian<T, NumD>::~array_cartesian()
 {
   if (halo_exchange_active_) finish_halo_exchange();
-  for (auto& halo : topology.halos)
-    if (halo != MPI_DATATYPE_NULL) MPI_Type_free(&halo);
+  free_halo_mpi_datatypes();
 }
 
 /// @brief Print in order, a friend function of array Cartesian IO.

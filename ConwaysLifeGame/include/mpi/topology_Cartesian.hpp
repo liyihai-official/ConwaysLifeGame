@@ -102,6 +102,14 @@ class array_cartesian
 {
   // Private member variables
  public:
+  /// Number of Moore neighbors: 3^NumD - 1 (8 in 2D, 26 in 3D).
+  static constexpr size_t num_neighbors = []
+  {
+    size_t count = 1;
+    for (size_t d = 0; d < NumD; ++d) count *= 3;
+    return count - 1;
+  }();
+
   mpi_topology::Cartesian<T, NumD> topology{};
   multi_array::array<T, NumD> current_data{}, next_data{};
 
@@ -114,6 +122,9 @@ class array_cartesian
                      current_data(topology.local_shape),
                      next_data(topology.local_shape)
   {
+    neighbor_ranks_.fill(MPI_PROC_NULL);
+    send_types_.fill(MPI_DATATYPE_NULL);
+    recv_types_.fill(MPI_DATATYPE_NULL);
   }
   ~array_cartesian();
 
@@ -127,19 +138,37 @@ class array_cartesian
 
   // Communication Methods
  public:
+  /// Commits the face datatypes (staged exchanges) and the Moore-neighborhood
+  /// datatypes (begin/finish_halo_exchange). Call once before exchanging.
   void commit_halo_mpi_datatypes();
-  // Begin the first direction, then finish all staged directions. Only the
+  // begin_halo_exchange() posts the messages for every face, edge and corner at
+  // once; finish_halo_exchange() waits for all of them. The strict interior can
+  // therefore be computed while the whole exchange is in flight. Only the
   // initializing MPI thread may call these; do not swap buffers in between.
   void begin_halo_exchange();
   void finish_halo_exchange();
+  // Staged exchanges: one dimension after another, each carrying the halos the
+  // previous dimensions received, so corners arrive in two hops.
   void exchange_halos_noneblocking();
   void exchange_halos_blocking();
 
  private:
-  std::array<MPI_Request, 4> halo_requests_{};
-  int halo_request_count_{0};
-  bool halo_exchange_active_{false};
+  // Staged face exchange (exchange_halos_noneblocking).
+  std::array<MPI_Request, 4> face_requests_{};
   void start_halo_direction(size_t);
+
+  // Moore-neighborhood exchange (begin/finish_halo_exchange). Entry n is the
+  // n-th nonzero offset vector in base-3 order, dimension 0 least significant.
+  std::array<int, num_neighbors> neighbor_ranks_{};
+  std::array<MPI_Datatype, num_neighbors> send_types_{}, recv_types_{};
+  std::array<MPI_Request, 2 * num_neighbors> halo_requests_{};
+  bool halo_exchange_active_{false};
+  void commit_neighborhood_mpi_datatypes();
+  void free_halo_mpi_datatypes();
+  static constexpr int direction_code(size_t n)
+  {  // skip the all-zero offset (the cell itself) in the middle of the codes
+    return static_cast<int>(n < num_neighbors / 2 ? n : n + 1);
+  }
 
   // friend function
  public:

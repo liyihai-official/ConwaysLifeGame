@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "conway/evolve.hpp"
@@ -120,6 +122,95 @@ int check_tile_edges()
          check_case<uint8_t, 3>(multi_array::multi_array_shape<3>(7, y, x), 2);
 }
 
+// Fill the owned cells with their global ids and poison the halos, run one
+// exchange, then require every local cell, halos and corners included, to hold
+// the id of the periodic global cell it mirrors.
+template <size_t N, class Exchange>
+int check_exchange(const multi_array::multi_array_shape<N>& shape, Exchange exchange)
+{
+  mpi_array::array_cartesian<long, N> grid(shape, MPI_COMM_WORLD);
+  grid.commit_halo_mpi_datatypes();
+  const auto& local = grid.topology.local_shape;
+  auto mirrored = [&](size_t local_id, bool& owned)
+  {
+    long global_id = 0;
+    owned = true;
+    for (size_t d = 0; d < N; ++d)
+    {
+      const auto coordinate = static_cast<long>((local_id / local.strides[d]) % local.dims[d]);
+      const auto extent = static_cast<long>(shape.dims[d]);
+      owned = owned && coordinate != 0 && coordinate != static_cast<long>(local.dims[d]) - 1;
+      const long global = (grid.topology.starts[d] - 2 + coordinate + extent) % extent;
+      global_id += global * static_cast<long>(shape.strides[d]);
+    }
+    return global_id;
+  };
+
+  bool owned = false;
+  for (size_t id = 0; id < grid.current_data.size(); ++id)
+  {
+    const long value = mirrored(id, owned);
+    grid.current_data[id] = owned ? value : -1;
+  }
+  exchange(grid);
+  int mismatches = 0;
+  for (size_t id = 0; id < grid.current_data.size(); ++id)
+    if (grid.current_data[id] != mirrored(id, owned)) ++mismatches;
+  return mismatches;
+}
+
+template <size_t N>
+int check_exchanges(int ranks)
+{
+  std::array<int, N> dims{};
+  MPI_Dims_create(ranks, N, dims.data());
+  int mismatches = 0;
+  for (int scale : {1, 2, 5})
+  {
+    multi_array::multi_array_shape<N> shape;
+    for (size_t d = 0; d < N; ++d)
+      shape.dims[d] = static_cast<size_t>(dims[d] * scale + (scale == 5 ? d + 1 : 0));
+    shape.compute_strides();
+    mismatches += check_exchange(shape, [](auto& grid)
+                                 { grid.begin_halo_exchange(); grid.finish_halo_exchange(); });
+    mismatches += check_exchange(shape, [](auto& grid)
+                                 { grid.exchange_halos_noneblocking(); });
+    mismatches += check_exchange(shape, [](auto& grid)
+                                 { grid.exchange_halos_blocking(); });
+  }
+  return mismatches;
+}
+
+// Copies must be deep and independent; moves must carry the size along and
+// leave the source empty.
+int check_multiarray()
+{
+  int failures = 0;
+  multi_array::array<int, 2> source(3, 4);
+  for (size_t i = 0; i < source.size(); ++i) source[i] = static_cast<int>(i);
+
+  multi_array::array<int, 2> copy;
+  copy = source;
+  if (copy.size() != source.size() || copy.shape() != source.shape() ||
+      copy.data() == source.data() ||
+      !std::equal(source.begin(), source.end(), copy.begin()))
+    ++failures;
+  copy(0, 0) = -1;
+  if (source(0, 0) != 0) ++failures;
+
+  multi_array::array<int, 2> moved;
+  moved = std::move(copy);
+  if (moved.size() != source.size() || moved.shape() != source.shape() || moved(0, 0) != -1 ||
+      moved(2, 3) != 11)
+    ++failures;
+  if (copy.size() != 0 || copy.data() != nullptr) ++failures;  // NOLINT(bugprone-use-after-move)
+
+  multi_array::array<int, 2> constructed(std::move(moved));
+  if (constructed.size() != source.size() || moved.size() != 0 || moved.data() != nullptr)
+    ++failures;
+  return failures;
+}
+
 int main(int argc, char** argv)
 {
   if (!conway::initialize_mpi(argc, argv)) return EXIT_FAILURE;
@@ -128,24 +219,27 @@ int main(int argc, char** argv)
   MPI_Comm_size(MPI_COMM_WORLD, &ranks);
   MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
-  const int local =
+  const int local[3] = {
     check_type<uint8_t>(ranks) +
-    check_type<uint16_t>(ranks) +
-    check_type<int>(ranks) +
-    check_type<long>(ranks) +
-    check_type<float>(ranks) +
-    check_type<double>(ranks) + check_tile_edges();
+      check_type<uint16_t>(ranks) +
+      check_type<int>(ranks) +
+      check_type<long>(ranks) +
+      check_type<float>(ranks) +
+      check_type<double>(ranks) + check_tile_edges(),
+    check_exchanges<2>(ranks) + check_exchanges<3>(ranks),
+    check_multiarray()};
 
-  int global = 0;
-  MPI_Allreduce(&local,
-                &global,
-                1,
+  int global[3] = {};
+  MPI_Allreduce(local,
+                global,
+                3,
                 MPI_INT,
                 MPI_SUM,
                 MPI_COMM_WORLD);
   if (rank == 0)
-    std::cout << "Scalar reference mismatches: "
-              << global << "\n";
+    std::cout << "Scalar reference mismatches: " << global[0] << "\n"
+              << "Halo exchange mismatches: " << global[1] << "\n"
+              << "multi_array assignment failures: " << global[2] << "\n";
   MPI_Finalize();
-  return global == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  return global[0] == 0 && global[1] == 0 && global[2] == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

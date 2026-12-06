@@ -87,10 +87,11 @@ class array
   explicit array(Exts...);
   explicit array(const multi_array_shape<NumD>&);
 
-  array(const array&) noexcept;
+  // Copies allocate, so they may throw std::bad_alloc.
+  array(const array&);
   array(array&&) noexcept;
   array& operator=(array&&) noexcept;
-  array& operator=(const array&) noexcept;
+  array& operator=(const array&);
   ~array() noexcept = default;
 
   // Interface for MPI

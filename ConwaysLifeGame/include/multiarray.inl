@@ -181,7 +181,7 @@ array<T, NumD>::array(const multi_array_shape<NumD>& other_shape)
 /// @tparam NumD Number of dimensions.
 /// @param other The array to copy from.
 template <typename T, size_t NumD>
-array<T, NumD>::array(const array& other) noexcept
+array<T, NumD>::array(const array& other)
   : shape_(other.shape_),
     total_size_(other.total_size_)
 {
@@ -205,6 +205,8 @@ array<T, NumD>::array(array&& other) noexcept
     data_(std::move(other.data_)),
     total_size_(other.total_size_)
 {
+  // Leave the source as an empty array, matching the move assignment.
+  other.shape_ = multi_array_shape<NumD>();
   other.total_size_ = 0;
 }
 
@@ -222,8 +224,8 @@ array<T, NumD>::operator=(array&& other) noexcept
   {
     shape_ = std::move(other.shape_);
     data_ = std::move(other.data_);
+    total_size_ = other.total_size_;
 
-    other.data_ = nullptr;
     other.shape_ = multi_array_shape<NumD>();
     other.total_size_ = 0;
   }
@@ -236,15 +238,16 @@ array<T, NumD>::operator=(array&& other) noexcept
 /// @tparam NumD Number of dimensions.
 /// @param other The array to copy from.
 /// @return A reference to the assigned array.
+/// @note Deep copy through copy-and-swap: if the allocation throws, this
+///       array is left unchanged.
 template <typename T, size_t NumD>
 array<T, NumD>&
-array<T, NumD>::operator=(const array& other) noexcept
+array<T, NumD>::operator=(const array& other)
 {
   if (this != &other)
   {
-    shape_ = other.shape_;
-    data_ = other.data_;
-    total_size_ = other.total_size_;
+    array copy(other);
+    swap(copy);
   }
   return *this;
 }
