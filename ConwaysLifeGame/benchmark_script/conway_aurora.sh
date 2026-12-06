@@ -39,7 +39,8 @@
 #   BUILD_DIR=build-aurora  RESULTS=results/Aurora/conway  NOGPU=1 (MPIR_CVAR_ENABLE_GPU=0)
 # Submit only:
 #   ACCOUNT=dist_relational_alg  QUEUE=capacity  WALLTIME=H:MM:SS (default: from estimate)
-#   GROUP=tier0|none (keep a job's nodes in one rack)  MAIL=address (mail on abort/end)
+#   GROUP=tier0|none (keep a job's nodes in one rack)  MAIL_TO=address (mail on abort/end;
+#   not MAIL, which Linux login shells already set to the local mailbox file)
 #   MAX_JOBS (queued + running jobs allowed in QUEUE: capacity 5, debug/debug-scaling 1)
 #   WAIT=1 WAIT_SEC=300 (keep polling until every pending node count is submitted)
 #   NS_2D=0.43 NS_3D=1.22 INIT_NS=5 LAUNCH_SEC=5 (estimate inputs: ns per cell-generation per
@@ -261,7 +262,7 @@ do_submit() {
       done
       local cmd=(qsub -A "$account" -q "$queue" -l "select=$n" -l "walltime=$wall" -l "place=$place"
                  -N "$name" -v "$fwd")
-      [[ -n ${MAIL:-} ]] && cmd+=(-M "$MAIL" -m ae)
+      [[ -n ${MAIL_TO:-} ]] && cmd+=(-M "$MAIL_TO" -m ae)
       cmd+=("$script")
       printf '\nnodes=%s  np: %s  (%d runs, %d checks to do)  estimate ~%s  walltime %s\n' \
         "$n" "$nps" "$runs" "$checks" "$(hms "$est")" "$wall"
