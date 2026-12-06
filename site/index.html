@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConwayExtreme: Parallel 2D / 3D Game of Life</title>
+<meta name="description" content="Conway's Game of Life in 2D and 3D with C++20, MPI Cartesian decomposition, a one-shot Moore-neighbourhood halo exchange, OpenMP and SIMD, scaled to 1,632 ranks on Aurora.">
+<meta property="og:title" content="ConwayExtreme: Parallel 2D / 3D Game of Life">
+<meta property="og:description" content="C++20 + MPI + OpenMP/SIMD Game of Life, scaled to 1,632 MPI ranks on 16 Aurora nodes.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Cpath fill='%23257de0' d='M1 0h1v1H1zM2 1h1v1H2zM0 2h3v1H0z'/%3E%3C/svg%3E">
+<script>
+  // Theme before first paint: stored choice, else the OS setting.
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem("theme"); } catch (e) {}
+    var dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="ConwayExtreme home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>
+      ConwayExtreme
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#architecture">Architecture</a>
+      <a href="#halo">Halo exchange</a>
+      <a href="#overlap">Overlap</a>
+      <a href="#kernel">Kernels</a>
+      <a href="#io">I/O</a>
+      <a href="#testing">Testing</a>
+      <a href="#results">Results</a>
+      <a href="#build">Build</a>
+      <a href="api/" data-api-link>API</a>
+      <a href="https://github.com/liyihai-official/ConwaysLifeGame">GitHub</a>
+    </nav>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle dark mode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ================================================================ hero -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">CIS 5590 · High-Performance Computing</div>
+      <h1>ConwayExtreme</h1>
+      <p class="lede">
+        Conway's Game of Life in <strong>2D and 3D</strong>, scaled to
+        <strong><span data-stat="np-max">1,632</span> MPI ranks</strong> on
+        <span data-stat="nodes-max">16</span> Aurora nodes. C++20 with an MPI Cartesian domain decomposition,
+        a halo exchange that posts every face, edge and corner message at once and overlaps it with
+        computation, and branch-free kernels the compiler vectorizes.
+      </p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#architecture">Walk through the code</a>
+        <a class="btn" href="#results">Scaling results</a>
+        <a class="btn" href="api/" data-api-link>API reference</a>
+        <a class="btn" href="https://github.com/liyihai-official/ConwaysLifeGame">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          GitHub
+        </a>
+      </div>
+      <div class="tags" aria-label="Technologies">
+        <span class="tag">C++20</span><span class="tag">MPI</span><span class="tag">MPI-IO</span>
+        <span class="tag">OpenMP</span><span class="tag">SIMD</span><span class="tag">CMake / CTest</span>
+        <span class="tag">PBS on Aurora</span><span class="tag">Python analysis</span>
+      </div>
+    </div>
+
+    <div class="card sim-card">
+      <canvas id="life2d" width="720" height="480" aria-label="Live Game of Life simulation split into simulated MPI ranks"></canvas>
+      <div class="controls">
+        <button class="ctl" id="sim-play" type="button" aria-pressed="true">Pause</button>
+        <button class="ctl" id="sim-step" type="button">Step</button>
+        <button class="ctl" id="sim-seed" type="button">Reseed</button>
+        <label class="check">Ranks
+          <select class="ctl" id="sim-ranks">
+            <option>1</option><option>2</option><option>4</option><option>6</option>
+            <option>8</option><option selected>12</option><option>16</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="sim-halo" checked> Halos</label>
+        <span class="readout" id="sim-readout" aria-live="off"></span>
+      </div>
+      <p class="sim-caption">
+        The board is periodic and split the way <code>MPI_Dims_create</code> and the block
+        decomposition in <code>Cartesian</code> would split it. Shaded bands are the cells each rank
+        sends to, or receives from, its neighbours every generation. The update is the branch-free
+        rule from <code>update_row_2d</code>. Click or drag to draw cells.
+      </p>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="stats" role="list">
+      <div class="card stat" role="listitem">
+        <div class="label">2D strong-scaling speedup</div>
+        <div class="value" data-stat="strong2d-speedup">910×</div>
+        <div class="note" data-stat="strong2d-note">45.6 s → 0.050 s on 1,632 ranks</div>
+      </div>
+      <div class="card stat" role="listitem">
+        <div class="label">3D strong-scaling speedup</div>
+        <div class="value" data-stat="strong3d-speedup">639×</div>
+        <div class="note" data-stat="strong3d-note">50.9 s → 0.080 s on 1,632 ranks</div>
+      </div>
+      <div class="card stat" role="listitem">
+        <div class="label">2D throughput, 16 nodes</div>
+        <div class="value" data-stat="weak2d-gcups">2.27 T</div>
+        <div class="note">cell updates per second (weak scaling)</div>
+      </div>
+      <div class="card stat" role="listitem">
+        <div class="label">Correctness checks on Aurora</div>
+        <div class="value" data-stat="checks">20 / 20</div>
+        <div class="note" data-stat="checks-note">passed, one per process count</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ architecture -->
+<section class="block" id="architecture">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">01</div>
+      <div>
+        <h2>Four layers, one header-only core</h2>
+        <p>Each layer depends only on the one below it. Everything except the MPI-IO writer is a
+          template in a header, so the 2D and 3D drivers share every line of the parallel machinery.</p>
+      </div>
+    </div>
+
+    <div class="layers">
+      <div class="layer" style="--accent: var(--s1)">
+        <div class="name">Drivers<small>main()</small></div>
+        <div class="files">
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/conway2D.cc">conway2D.cc</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/conway3D.cc">conway3D.cc</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/conway/runtime.hpp">conway/runtime.hpp</a>
+        </div>
+        <div class="desc">Parse <code>--generations</code>, <code>--shape</code>, <code>--no-output</code>; seed the board; time each
+          <code>evolve()</code> and report the <code>MPI_MAX</code> over ranks with each thread's CPU affinity.</div>
+      </div>
+      <div class="layer" style="--accent: var(--s2)">
+        <div class="name">Kernels<small>conway::evolve</small></div>
+        <div class="files">
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/conway/evolve.hpp">conway/evolve.hpp</a>
+        </div>
+        <div class="desc">One generation: start the halo exchange, update the strict interior while it is in
+          flight, then the boundary layer. Branch-free rows vectorized with <code>omp simd</code>, rows shared with <code>omp for</code>.</div>
+      </div>
+      <div class="layer" style="--accent: var(--s3)">
+        <div class="name">Distributed array<small>mpi_array, mpi_topology, mpi_io</small></div>
+        <div class="files">
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/mpi/topology_Cartesian.hpp">topology_Cartesian.hpp</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/mpi/topology_Cartesian.inl">.inl</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/mpi/topology_Cartesian_exhange.inl">_exhange.inl</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/src/mpi/io_Cartesian.cc">io_Cartesian.cc</a>
+        </div>
+        <div class="desc">Periodic <code>MPI_Cart_create</code> topology, block decomposition, subarray datatypes for every
+          halo message, three exchange strategies, and a collective MPI-IO writer. RAII frees communicators and datatypes.</div>
+      </div>
+      <div class="layer" style="--accent: var(--s4)">
+        <div class="name">Foundation<small>multi_array, mpi_type</small></div>
+        <div class="files">
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/multiarray.hpp">multiarray.hpp</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/mpi/type.hpp">mpi/type.hpp</a>
+          <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/include/randin.hpp">randin.hpp</a>
+        </div>
+        <div class="desc">An N-dimensional array in one contiguous allocation with row-major strides, compile-time
+          C++-to-MPI datatype traits, and a seeded generator so every run starts from the same board.</div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top: 20px">
+      <div class="card pad">
+        <h3>Four executables from one CMake project</h3>
+        <div class="table-scroll">
+          <table class="plain">
+            <thead><tr><th>Target</th><th>Rule</th><th>Parallelism</th></tr></thead>
+            <tbody>
+              <tr><td><code>conways-game-2D</code></td><td>B3/S23</td><td>MPI + OpenMP + SIMD</td></tr>
+              <tr><td><code>conways-game-3D</code></td><td>Bays 4555</td><td>MPI + OpenMP + SIMD</td></tr>
+              <tr><td><code>conways-game-2D-legacy</code></td><td>B3/S23</td><td>MPI, staged exchange</td></tr>
+              <tr><td><code>conways-game-3D-legacy</code></td><td>Bays 4555</td><td>MPI, staged exchange</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted" style="margin: 10px 0 0">The legacy sources are kept unchanged from the first
+          MPI version as a baseline; they share the Cartesian and MPI-IO layers.</p>
+      </div>
+      <div class="code-card card" data-snippet="decomp"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ halo -->
+<section class="block" id="halo">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">02</div>
+      <div>
+        <h2>The whole Moore neighbourhood in one exchange</h2>
+        <p>A staged exchange sends faces one dimension at a time, so corner cells reach their target in two
+          hops and every stage waits on the one before it. <code>begin_halo_exchange()</code> instead gives each
+          face, edge and corner its own subarray datatype and posts all of them at once:
+          8 receives and 8 sends in 2D, 26 and 26 in 3D. No message depends on another.</p>
+      </div>
+    </div>
+
+    <div class="card explorer">
+      <div class="viz">
+        <div class="card-title-row">
+          <h3 style="margin: 0">Pick a neighbour</h3>
+          <button class="ctl" id="halo-all" type="button" aria-pressed="false">Show all 8</button>
+        </div>
+        <svg id="halo-svg" viewBox="0 0 520 520" role="img" aria-label="Halo exchange between a rank and its eight neighbours"></svg>
+        <div class="legend">
+          <span><i class="sw" style="background: var(--s1)"></i>sent to the neighbour</span>
+          <span><i class="sw" style="background: var(--s2)"></i>received into the halo</span>
+          <span><i class="sw" style="background: var(--s1-wash)"></i>owned cells</span>
+          <span><i class="sw" style="background: var(--halo)"></i>halo cells</span>
+        </div>
+      </div>
+      <div id="halo-info" aria-live="polite"></div>
+    </div>
+
+    <div class="grid-2 wide-left" style="margin-top: 20px">
+      <div class="code-card card" data-snippet="datatypes"></div>
+      <div class="card pad">
+        <h3>Base-3 direction codes</h3>
+        <p class="small muted">Offset <code>o</code> ∈ {−1, 0, 1}<sup>N</sup> maps to code
+          Σ (o<sub>d</sub> + 1)·3<sup>d</sup>, dimension 0 least significant. A message travelling in
+          direction <code>o</code> is tagged <code>code(o)</code>; the halo on side <code>o</code> is filled by
+          the neighbour at <code>o</code>, which sends in direction −o, so the receive is tagged
+          <code>3<sup>N</sup> − 1 − code(o)</code>. Distinct tags keep messages apart when one rank is the
+          neighbour on several sides, as happens with fewer than three ranks along a dimension.</p>
+        <div class="codes" id="code-grids"></div>
+        <p class="small muted" style="margin-top: 10px">Click a direction: blue is the tag of the message
+          sent that way, orange the tag of the message received from that neighbour.</p>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top: 20px">
+      <div class="code-card card" data-snippet="exchange"></div>
+      <div class="card pad">
+        <h3>Three exchange strategies in <code>array_cartesian</code></h3>
+        <div class="table-scroll">
+          <table class="plain">
+            <thead><tr><th>Method</th><th>Messages per generation</th><th>Corners</th></tr></thead>
+            <tbody>
+              <tr><td><code>exchange_halos_blocking()</code></td><td><code>MPI_Sendrecv</code> ×2 per dimension, in sequence</td><td>2 hops</td></tr>
+              <tr><td><code>exchange_halos_noneblocking()</code></td><td>4 <code>Isend/Irecv</code> per dimension, wait per dimension (legacy drivers)</td><td>2 hops</td></tr>
+              <tr><td><code>begin/finish_halo_exchange()</code></td><td>2·(3<sup>N</sup>−1) posted together: 16 in 2D, 52 in 3D (hybrid drivers)</td><td>direct</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="callout">Because nothing waits between messages, the strict interior can be computed while the
+          entire exchange is in flight. The next section shows how <code>evolve()</code> uses that.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ overlap -->
+<section class="block" id="overlap">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">03</div>
+      <div>
+        <h2>One generation: communication hidden behind computation</h2>
+        <p>Cells two or more steps from the block edge never read a halo cell, so they are updated while the
+          messages travel. Only the thin boundary layer waits. Step through <code>evolve()</code>.</p>
+      </div>
+    </div>
+
+    <div class="grid-2 wide-left">
+      <div class="code-card card" data-snippet="evolve2d" data-tall></div>
+      <div class="card pad">
+        <div class="steps" id="steps" role="group" aria-label="Phases of evolve()"></div>
+        <div class="step-text" id="step-text" aria-live="polite"></div>
+        <svg id="block-svg" viewBox="0 0 300 300" role="img" aria-label="Local block: halo, boundary layer and interior" style="display:block; width: 100%; max-width: 260px; margin: 6px auto 0"></svg>
+        <svg class="timeline" id="timeline" viewBox="0 0 460 150" role="img" aria-label="Thread timeline of one generation"></svg>
+        <div class="legend">
+          <span><i class="sw" style="background: var(--s1)"></i>being computed</span>
+          <span><i class="sw" style="background: var(--s2)"></i>halo in flight / arriving</span>
+          <span><i class="sw" style="background: var(--s3)"></i>done</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ kernel -->
+<section class="block" id="kernel">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">04</div>
+      <div>
+        <h2>Branch-free kernels the compiler vectorizes</h2>
+        <p>Each row is updated by a loop over the contiguous X direction with separate input and output
+          buffers and no data-dependent branch, so <code>#pragma omp simd</code> turns it into wide vector
+          code without architecture-specific intrinsics. With <code>uint8_t</code> cells, one 512-bit register
+          holds 64 cells.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <div class="code-card card" data-snippet="row2d"></div>
+        <div class="card pad" style="margin-top: 20px">
+          <h3>Tuning knobs (CMake cache variables)</h3>
+          <div class="table-scroll">
+            <table class="plain">
+              <tbody>
+                <tr><td><code>CONWAY_CPU_TARGET</code></td><td><code>default</code> · <code>generic</code> · <code>native</code> · <code>avx2</code> · <code>znver4</code></td></tr>
+                <tr><td><code>CONWAY_VECTOR_WIDTH</code></td><td>preferred vector width: 128, 256, 512</td></tr>
+                <tr><td><code>CONWAY_TILE_X/Y</code></td><td>optional spatial tiles; in 3D each XY tile sweeps Z to reuse neighbouring planes in cache</td></tr>
+                <tr><td><code>CONWAY_VECTOR_REPORT</code></td><td>GCC vectorization report in the build log</td></tr>
+                <tr><td><code>DATA_TYPE</code></td><td>cell type: <code>uint8_t</code>, <code>uint16_t</code>, <code>int</code>, <code>long</code>, <code>float</code>, <code>double</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card sim-card">
+        <canvas id="life3d" width="560" height="560" aria-label="Rotating 3D Game of Life, Bays 4555 rule"></canvas>
+        <div class="controls">
+          <button class="ctl" id="sim3-play" type="button" aria-pressed="true">Pause</button>
+          <button class="ctl" id="sim3-seed" type="button">Reseed</button>
+          <label class="check"><input type="checkbox" id="sim3-spin" checked> Rotate</label>
+          <span class="readout" id="sim3-readout"></span>
+        </div>
+        <p class="sim-caption">3D uses Carter Bays' 4555 rule over all 26 neighbours: a live cell survives
+          with 4 or 5 live neighbours and a dead cell is born with exactly 5. <code>update_row_3d</code> reads
+          the 26 neighbours through nine row pointers. This 24³ periodic world starts at the same 20 % density
+          as <code>conway3D.cc</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ io -->
+<section class="block" id="io">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">05</div>
+      <div>
+        <h2>Parallel I/O: two subarrays and one collective write</h2>
+        <p>Every rank writes its owned block straight into one global binary file. A memory datatype skips
+          the halo, a file view places the block at its global offset, and
+          <code>MPI_File_write_all</code> lets the MPI library aggregate the writes.</p>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card pad">
+        <svg id="io-svg" viewBox="0 0 520 300" role="img" aria-label="Four ranks writing their owned blocks into one global file" style="display:block; width:100%; height:auto"></svg>
+        <ul class="points small" style="margin-top: 12px">
+          <li><b>memtype</b>: <code>MPI_Type_create_subarray(local dims, owned dims, starts = 1)</code> drops the halo ring.</li>
+          <li><b>filetype</b>: <code>MPI_Type_create_subarray(global dims, owned dims, starts = block offset)</code> becomes the file view.</li>
+          <li>The file is truncated first, so a smaller run never leaves stale bytes from an older, larger snapshot.</li>
+          <li>The result is raw row-major binary without halos: <code>numpy.fromfile(path, dtype).reshape(shape)</code> reads it back.</li>
+        </ul>
+      </div>
+      <div class="code-card card" data-snippet="io"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ testing -->
+<section class="block" id="testing">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">06</div>
+      <div>
+        <h2>Checked against an independent reference</h2>
+        <p><code>tests/conway_correctness.cc</code> evolves a scalar oracle that enumerates every periodic
+          neighbour in global coordinates, then compares each rank's owned cells after each of 12 generations.</p>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card pad">
+        <h3>CTest matrix</h3>
+        <p class="small muted">Every combination of MPI ranks and OpenMP threads is a separate test.</p>
+        <div class="matrix" aria-label="Test matrix">
+          <div class="h"></div><div class="h">1 rank</div><div class="h">2 ranks</div><div class="h">4 ranks</div><div class="h">8 ranks</div>
+          <div class="h">1 thread</div><div class="t">1r_1t</div><div class="t">2r_1t</div><div class="t">4r_1t</div><div class="t">8r_1t</div>
+          <div class="h">2 threads</div><div class="t">1r_2t</div><div class="t">2r_2t</div><div class="t">4r_2t</div><div class="t">8r_2t</div>
+        </div>
+        <ul class="points small" style="margin-top: 14px">
+          <li>2D and 3D, for all six cell types, on grids 1×, 2× and 5× the process grid (the last one uneven).</li>
+          <li>Patterns: empty, full, pseudo-random, and a blinker straddling both a rank boundary and the periodic edge.</li>
+          <li>Extra cases cross several spatial tiles and end on incomplete tiles.</li>
+        </ul>
+        <h3 style="margin-top: 18px">On Aurora, before every timed process count</h3>
+        <p class="small muted" style="margin-bottom: 0" data-stat="checks-long">All 20 process counts passed with zero mismatches.</p>
+        <div class="pills" id="check-pills"></div>
+        <p class="small muted" style="margin: 12px 0 0">The analysis also parses all 243 run logs: each rank's
+          block and buffer size match the model, one thread per rank, each pinned to its own core, cores 0 and 52 left to the OS.</p>
+      </div>
+      <div class="code-card card" data-snippet="test"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ results -->
+<section class="block" id="results">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">07</div>
+      <div>
+        <h2>Scaling on Aurora</h2>
+        <p data-stat="results-intro">Pure MPI, 102 ranks per node, up to 16 nodes. 10 PBS jobs, 240 timed runs, 3
+          repetitions per point (median coefficient of variation 0.23 %). Times are the slowest rank's summed
+          <code>evolve()</code> time, without initialization or output.</p>
+      </div>
+    </div>
+
+    <div class="results-grid">
+      <div class="card chart-card">
+        <div class="card-title-row" style="margin-bottom: 4px">
+          <div>
+            <h3>Strong scaling</h3>
+            <p class="chart-sub">Fixed global problem: 2D 32,768² for 100 generations, 3D 768³ for 100 generations.</p>
+          </div>
+          <div class="segmented" id="strong-metric" role="group" aria-label="Metric">
+            <button type="button" data-metric="speedup" aria-pressed="true">Speedup</button>
+            <button type="button" data-metric="efficiency" aria-pressed="false">Efficiency</button>
+            <button type="button" data-metric="t_median" aria-pressed="false">Time</button>
+          </div>
+        </div>
+        <div class="chart" id="chart-strong"></div>
+        <details class="data"><summary>Data table</summary><div class="table-scroll" id="table-strong"></div></details>
+      </div>
+
+      <div class="grid-2">
+        <div class="card chart-card">
+          <h3>Weak scaling</h3>
+          <p class="chart-sub">Fixed work per rank: 2048² cells (2D) or 128³ cells (3D). Efficiency = t<sub>1</sub> / t<sub>p</sub>.</p>
+          <div class="chart" id="chart-weak"></div>
+          <details class="data"><summary>Data table</summary><div class="table-scroll" id="table-weak"></div></details>
+        </div>
+        <div class="card chart-card">
+          <h3>Halo traffic per generation</h3>
+          <p class="chart-sub">Halo cells as a share of owned cells, strong scaling (largest block). Log scale.</p>
+          <div class="chart" id="chart-halo"></div>
+          <details class="data"><summary>Data table</summary><div class="table-scroll" id="table-halo"></div></details>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <h3>Where the efficiency goes</h3>
+        <p class="small muted">Efficiency at 16 nodes factors into filling one node (1 → 102 ranks) times spreading
+          over nodes (1 → 16 nodes at 102 ranks each).</p>
+        <div class="table-scroll" id="table-split"></div>
+        <p class="callout" id="split-note">Filling a node costs most: with all 102 cores busy, the ranks share memory
+          bandwidth. Going across nodes keeps 90 % or more of that, except 3D strong scaling, whose blocks are
+          smallest and whose halo share is highest.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ build -->
+<section class="block" id="build">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-num">08</div>
+      <div>
+        <h2>Build, test and run</h2>
+        <p>Requires a C++20 compiler, an MPI library, OpenMP (for the default hybrid build) and CMake 3.15 or newer.</p>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card code-card">
+        <div class="code-head"><span class="path">Configure, build, test</span><span class="spacer"></span><button type="button" data-copy="sh-build">Copy</button></div>
+<pre class="shell" id="sh-build">cmake -S ConwaysLifeGame -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCONWAY_ENABLE_OPENMP=ON -DDATA_TYPE=uint8_t
+cmake --build build -j
+ctest --test-dir build --output-on-failure</pre>
+      </div>
+      <div class="card code-card">
+        <div class="code-head"><span class="path">Run (hybrid, 2 ranks × 4 threads)</span><span class="spacer"></span><button type="button" data-copy="sh-run">Copy</button></div>
+<pre class="shell" id="sh-run">OMP_NUM_THREADS=4 OMP_DYNAMIC=FALSE \
+  mpiexec --bind-to none -np 2 ./build/conways-game-2D \
+  --shape 4096 4096 --generations 200 --no-output
+
+mpiexec -np 8 ./build/conways-game-3D --generations 50 \
+  --output-dir runs/3d/frames</pre>
+      </div>
+      <div class="card code-card">
+        <div class="code-head"><span class="path">Aurora scaling campaign (PBS)</span><span class="spacer"></span><button type="button" data-copy="sh-aurora">Copy</button></div>
+<pre class="shell" id="sh-aurora"><span class="c"># from ConwaysLifeGame/, inside /lus/flare</span>
+bash benchmark_script/conway_aurora.sh build
+DRY=1 bash benchmark_script/conway_aurora.sh submit   <span class="c"># preview jobs</span>
+bash benchmark_script/conway_aurora.sh submit         <span class="c"># one job per node count</span>
+bash benchmark_script/conway_aurora.sh summary</pre>
+      </div>
+      <div class="card code-card">
+        <div class="code-head"><span class="path">Analysis and this website</span><span class="spacer"></span><button type="button" data-copy="sh-analysis">Copy</button></div>
+<pre class="shell" id="sh-analysis"><span class="c"># tables, figures and report.md (from ConwaysLifeGame/)</span>
+python3 analysis/analyze.py --platform Aurora
+<span class="c"># this site with the API reference (from the repo root)</span>
+python3 site/build.py --doxygen
+python3 -m http.server -d _site 8000</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ConwayExtreme · Yihai Li · CIS 5590</span>
+    <span id="build-info"></span>
+    <span class="links">
+      <a href="api/" data-api-link>API reference</a>
+      <a href="https://github.com/liyihai-official/ConwaysLifeGame/blob/master/ConwaysLifeGame/results/Aurora/analysis/report.md">Full Aurora report</a>
+      <a href="https://github.com/liyihai-official/ConwaysLifeGame">Source</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>

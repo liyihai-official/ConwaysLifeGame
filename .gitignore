@@ -3,3 +3,5 @@
 */__pycache__/
 */scripts/*
 */slides/
+# website build output
+_site/
