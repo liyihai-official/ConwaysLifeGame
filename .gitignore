@@ -4,5 +4,6 @@
 */scripts/*
 */slides/
 */results/
+*.log
 # website build output
 _site/
