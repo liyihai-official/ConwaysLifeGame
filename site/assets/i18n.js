@@ -16,8 +16,8 @@ const ZH = {
 
   // hero
   "hero.eyebrow": "CIS 5590 · 高性能计算",
-  "hero.lede": `用 <strong>2D 与 3D</strong> 实现康威生命游戏，在 <span data-stat="nodes-max">16</span> 个 Aurora 节点上扩展到
-    <strong><span data-stat="np-max">1,632</span> 个 MPI 进程</strong>。基于 C++20 与 MPI 笛卡尔域分解；halo 交换一次性发出所有面、棱、角消息，
+  "hero.lede": `用 <strong>2D 与 3D</strong> 实现康威生命游戏，在 <span data-stat="nodes-max">64</span> 个 Aurora 节点上扩展到
+    <strong><span data-stat="np-max">6,528</span> 个 MPI 进程</strong>。基于 C++20 与 MPI 笛卡尔域分解；halo 交换一次性发出所有面、棱、角消息，
     并与计算重叠；计算内核没有分支，由编译器自动向量化。`,
   "hero.walk": "阅读代码讲解",
   "hero.results": "扩展性结果",
@@ -33,7 +33,7 @@ const ZH = {
     着色带是每一代各 rank 发送给邻居、或从邻居接收的单元。更新规则就是 <code>update_row_2d</code> 中的无分支规则。点击或拖动可以画细胞。`,
   "stat.strong2d": "2D 强扩展加速比",
   "stat.strong3d": "3D 强扩展加速比",
-  "stat.weak2d": "2D 吞吐量（16 节点）",
+  "stat.weak2d": `2D 吞吐量（<span data-stat="nodes-max">64</span> 节点）`,
   "stat.weak2d-note": "每秒单元更新数（弱扩展）",
   "stat.checks": "Aurora 上的正确性检查",
 
@@ -104,7 +104,10 @@ const ZH = {
   "k.report": "在构建日志中输出 GCC 向量化报告",
   "k.dtype": "单元类型：<code>uint8_t</code>、<code>uint16_t</code>、<code>int</code>、<code>long</code>、<code>float</code>、<code>double</code>",
   "k.caption": `3D 使用 Carter Bays 的 4555 规则，统计全部 26 个邻居：活细胞在有 4 或 5 个活邻居时存活，死细胞在恰好有 5 个活邻居时诞生。
-    <code>update_row_3d</code> 通过九个行指针读取这 26 个邻居。这个 24³ 的周期性世界和 <code>conway3D.cc</code> 一样，初始密度为 20 %。`,
+    <code>update_row_3d</code> 通过九个行指针读取这 26 个邻居。这个 24³ 的周期性世界和 <code>conway3D.cc</code> 一样，初始密度为 20%，
+    并按 <code>MPI_Dims_create(p, 3)</code> 切分，各 rank 的块之间略微拉开显示。橙色细胞是块的边界层，每一代都要发送给 26 个邻居。
+    每个 rank 拥有的单元数相同时，3D 块的表面积与体积之比远大于 2D 块，halo 在工作量中的占比也更大；
+    读数给出最大子块的这一比例，与实验结果中 halo 图的度量相同。`,
 
   // 05 io
   "io.h2": "并行 I/O：两个 subarray，一次集体写入",
@@ -135,7 +138,8 @@ const ZH = {
 
   // 07 results
   "r.h2": "Aurora 上的扩展性",
-  "r.intro": `纯 MPI，每节点 102 个进程，最多 16 个节点。共 10 个 PBS 作业、240 次计时运行，每个点重复 3 次（变异系数中位数 0.23 %）。
+  "r.intro": `纯 MPI，每节点 102 个进程，最多 <span data-stat="nodes-max">64</span> 个节点。共 <span data-stat="jobs">14</span> 个 PBS 作业、<span data-stat="runs">287</span> 次计时运行，
+    每个点重复 <span data-stat="reps">3</span> 次（变异系数中位数 <span data-stat="cv">0.30</span>%）。
     时间取最慢 rank 的 <code>evolve()</code> 累计时间，不含初始化和输出。`,
   "r.strong": "强扩展",
   "r.strong-sub": "全局问题规模固定：2D 为 32,768²，3D 为 768³，各 100 代。",
@@ -148,7 +152,8 @@ const ZH = {
   "r.halo": "每代的 halo 通信量",
   "r.halo-sub": "halo 单元占拥有单元的比例，强扩展（取最大的子块），对数坐标。",
   "r.split": "效率损失在哪里",
-  "r.split-p": "16 个节点时的效率可以拆成两部分相乘：填满一个节点（1 → 102 个进程），以及扩展到多个节点（每节点 102 个进程，1 → 16 个节点）。",
+  "r.split-p": `<span data-stat="nodes-max">64</span> 个节点时的效率可以拆成两部分相乘：填满一个节点（1 → 102 个进程），
+    以及扩展到多个节点（每节点 102 个进程，1 → <span data-stat="nodes-max">64</span> 个节点）。`,
 
   // 08 build
   "b.h2": "构建、测试与运行",
@@ -190,8 +195,8 @@ const STR = {
     noExcerpt: "Excerpt not found in {file} (the code may have moved).",
     noData: "Measurement data not available. Build the site with `python3 site/build.py`.",
     built: "Built {date} from ",
-    readout2d: "gen {g} · {n} alive · {py}×{px} ranks",
-    readout3d: "gen {g} · {n} alive",
+    readout2d: "gen {g} · {n} alive · {py}×{px} ranks · halo {h} % of owned",
+    readout3d: "gen {g} · {n} alive · {dims} ranks · halo {h} % of owned",
     strongNote: "{t1} → {tn} on {np} ranks",
     checksNote: "passed, np = {a} … {b}",
     checksLong: "All {n} process counts passed: every owned cell matched the oracle after every generation.",
@@ -235,7 +240,7 @@ const STR = {
     colEff: "Efficiency", colGcups: "Gcell/s", colGlobal: "Global grid", colGrid: "Process grid", colBlock: "Largest block",
     colHalo: "Halo %", colSeries: "Series", colIntra: "Fill one node (1 → 102 ranks)", colInter: "Across nodes (1 → {n} nodes)",
     colTotal: "Total at {np} ranks", strong: "Strong", weak: "Weak",
-    splitNote: "Filling one node already costs {lo}–{hi} % of the efficiency: with all 102 cores busy, the ranks share the node's memory bandwidth. Spreading over {n} nodes keeps {a}–{b} of what is left, except {worst} ({w}), whose blocks are smallest and whose halo share is highest.",
+    splitNote: "Filling one node already costs {lo}–{hi} % of the efficiency: with all 102 cores busy, the ranks share the node's memory bandwidth. Across {n} nodes, weak scaling keeps {weak} % of what is left, because every rank keeps the same block and the same halo. Strong scaling keeps {strong} %: at {np} ranks the blocks are down to {b2} cells (2D) and {b3} (3D), but each rank still sends 8 or 26 halo messages every generation, so communication takes a growing share of the time.",
   },
   zh: {
     title: "ConwayExtreme：并行 2D / 3D 生命游戏",
@@ -246,8 +251,8 @@ const STR = {
     noExcerpt: "在 {file} 中找不到这段代码（代码可能已经移动）。",
     noData: "没有测量数据。请用 `python3 site/build.py` 构建网站。",
     built: "构建于 {date}，commit ",
-    readout2d: "第 {g} 代 · {n} 个活细胞 · {py}×{px} 个进程",
-    readout3d: "第 {g} 代 · {n} 个活细胞",
+    readout2d: "第 {g} 代 · {n} 个活细胞 · {py}×{px} 个进程 · halo 为拥有单元的 {h}%",
+    readout3d: "第 {g} 代 · {n} 个活细胞 · {dims} 个进程 · halo 为拥有单元的 {h}%",
     strongNote: "{np} 个进程：{t1} → {tn}",
     checksNote: "全部通过，np = {a} … {b}",
     checksLong: "全部 {n} 个进程数都通过：每一代之后，每个拥有的单元都与参考实现一致。",
@@ -287,7 +292,7 @@ const STR = {
     colEff: "效率", colGcups: "Gcell/s", colGlobal: "全局网格", colGrid: "进程网格", colBlock: "最大子块",
     colHalo: "Halo %", colSeries: "序列", colIntra: "填满一个节点（1 → 102 个进程）", colInter: "跨节点（1 → {n} 个节点）",
     colTotal: "{np} 个进程时的总效率", strong: "强扩展", weak: "弱扩展",
-    splitNote: "仅填满一个节点就损失了 {lo}–{hi} % 的效率：102 个核心同时工作时，各进程共享节点的内存带宽。扩展到 {n} 个节点后，仍保留剩余效率的 {a}–{b}；只有{worst}例外（{w}），因为它的子块最小、halo 占比最高。",
+    splitNote: "仅填满一个节点就损失了 {lo}–{hi}% 的效率：102 个核心同时工作时，各进程共享节点的内存带宽。扩展到 {n} 个节点时，弱扩展仍保留剩余效率的 {weak}%，因为每个进程的子块和 halo 大小都不变；强扩展保留 {strong}%：在 {np} 个进程时，子块缩小到 {b2} 个单元（2D）和 {b3} 个单元（3D），但每个进程每一代仍要发送 8 条或 26 条 halo 消息，通信在时间中所占的比重越来越大。",
   },
 };
 

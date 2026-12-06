@@ -480,6 +480,11 @@ function setupStats(data) {
     setStat(key + "-speedup", Math.round(last.speedup) + "×");
     setStat(key + "-note", t("strongNote", { t1: fmt.sec(first.t_median), tn: fmt.sec(last.t_median), np: fmt.int(last.np) }));
   }
+  const { jobs, runs, reps, cv_median } = data.campaign;
+  setStat("jobs", String(jobs));
+  setStat("runs", fmt.int(runs));
+  setStat("reps", String(reps));
+  setStat("cv", cv_median.toFixed(2));
   const weak2 = data.weak.filter(r => r.dim === "2D").sort((a, b) => a.np - b.np).pop();
   setStat("weak2d-gcups", (weak2.gcups / 1000).toFixed(2) + " T");
   const { passed, total, np } = data.checks;
@@ -505,7 +510,18 @@ function setupCharts(data) {
     color: i ? "var(--s2)" : "var(--s1)",
     points: rows.filter(r => r.dim === dim).sort((a, b) => a.np - b.np).map(r => ({ x: r.np, y: r[key], row: r })),
   }));
-  const ranksAxis = { log: true, domain: [0.8, 2400], ticks: [1, 4, 16, 64, 256, 1024], format: fmt.int, title: t("xRanks") };
+  // Axis ranges follow the data, so a larger campaign needs no edit here.
+  const npMax = Math.max(...data.strong.map(r => r.np), ...data.weak.map(r => r.np));
+  const powers = (base, lo, hi) => {
+    const out = [];
+    for (let v = base ** Math.ceil(Math.log(lo) / Math.log(base) - 1e-9); v <= hi * (1 + 1e-9); v *= base) out.push(v);
+    return out;
+  };
+  const logAxis = (values, below, above) => {
+    const domain = [Math.min(...values) / below, Math.max(...values) * above];
+    return { log: true, domain, ticks: powers(10, ...domain) };
+  };
+  const ranksAxis = { log: true, domain: [0.8, npMax * 1.5], ticks: powers(4, 1, npMax), format: fmt.int, title: t("xRanks") };
   const marker = { x: 102, label: t("oneNode") };
   const head = (x, rows) => {
     const r = rows.find(Boolean)?.row;
@@ -515,10 +531,10 @@ function setupCharts(data) {
     format: (v, tip) => (tip ? fmt.pct1(v) : fmt.pct(v)), title });
 
   const METRICS = {
-    speedup: { y: { log: true, domain: [0.8, 2600], ticks: [1, 10, 100, 1000], format: (v, tip) => (tip ? fmt.speedup(v) : fmt.int(v) + "×"), title: t("ySpeedup") },
+    speedup: { y: { log: true, domain: [0.8, npMax * 1.3], ticks: powers(10, 1, npMax * 1.3), format: (v, tip) => (tip ? fmt.speedup(v) : fmt.int(v) + "×"), title: t("ySpeedup") },
       ideal: x => x, idealLabel: t("idealLinear") },
     efficiency: { y: pctAxis(t("yEff")), ideal: () => 1, idealLabel: t("ideal") },
-    t_median: { y: { log: true, domain: [0.03, 90], ticks: [0.1, 1, 10], format: (v, tip) => (tip ? fmt.sec(v) : v + " s"), title: t("yTime") } },
+    t_median: { y: { ...logAxis(data.strong.map(r => r.t_median), 1.6, 1.8), format: (v, tip) => (tip ? fmt.sec(v) : v + " s"), title: t("yTime") } },
   };
   const strongEl = $("#chart-strong");
   const drawStrong = () => {
@@ -544,7 +560,7 @@ function setupCharts(data) {
   const withNodes = strongDecomp.map(r => ({ ...r, nodes: data.strong.find(s => s.dim === r.dim && s.np === r.np)?.nodes ?? 1 }));
   lineChart($("#chart-halo"), { label: t("ariaHalo"), height: 280, series: series(withNodes, "halo_pct"),
     x: ranksAxis, marker, head,
-    y: { log: true, domain: [0.006, 25], ticks: [0.01, 0.1, 1, 10], format: (v, tip) => (tip ? fmt.halo(v) : v + "%"), title: t("yHalo") },
+    y: { ...logAxis(strongDecomp.map(r => r.halo_pct), 2, 1.6), format: (v, tip) => (tip ? fmt.halo(v) : v + "%"), title: t("yHalo") },
     extra: p => t("grid", { d: String(p.row.dims).replaceAll("x", "×") }) });
 
   const sortRows = rows => [...rows].sort((a, b) => a.dim.localeCompare(b.dim) || a.np - b.np);
@@ -577,12 +593,12 @@ function setupCharts(data) {
     { label: t("colTotal", { np: fmt.int(102 * maxNodes) }), get: r => fmt.pct(r.efficiency), num: true },
   ]);
   const lossIntra = split.map(r => Math.round((1 - r.eff_intra) * 100));
-  const worst = split.reduce((a, b) => (a.eff_inter < b.eff_inter ? a : b));
-  const others = split.filter(r => r !== worst).map(r => r.eff_inter);
+  const inter = scaling => split.filter(r => r.scaling === scaling).map(r => r.eff_inter);
+  const range = values => `${Math.round(100 * Math.min(...values))}–${Math.round(100 * Math.max(...values))}`;
+  const block = dim => String(strongDecomp.find(r => r.dim === dim && r.np === 102 * maxNodes)?.owned_max ?? "?").replaceAll("x", "×");
   $("#split-note").textContent = t("splitNote", {
-    lo: Math.min(...lossIntra), hi: Math.max(...lossIntra), n: maxNodes,
-    a: fmt.pct(Math.min(...others)), b: fmt.pct(Math.max(...others)),
-    worst: seriesName(worst), w: fmt.pct(worst.eff_inter) });
+    lo: Math.min(...lossIntra), hi: Math.max(...lossIntra), n: maxNodes, np: fmt.int(102 * maxNodes),
+    weak: range(inter("weak")), strong: range(inter("strong")), b2: block("2D"), b3: block("3D") });
 }
 
 // ------------------------------------------------------------------ start
@@ -593,7 +609,8 @@ async function main() {
   setupNav();
   setupCopy();
   initLife2D({ canvas: "life2d", play: "sim-play", step: "sim-step", seed: "sim-seed", ranks: "sim-ranks", halo: "sim-halo", readout: "sim-readout" });
-  initLife3D({ canvas: "life3d", play: "sim3-play", seed: "sim3-seed", spin: "sim3-spin", readout: "sim3-readout" });
+  initLife3D({ canvas: "life3d", play: "sim3-play", seed: "sim3-seed", ranks: "sim3-ranks", halo: "sim3-halo",
+              spin: "sim3-spin", readout: "sim3-readout" });
   setupHalo();
   drawIO();
   onLang(drawIO);

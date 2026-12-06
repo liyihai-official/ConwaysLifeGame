@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ConwayExtreme: Parallel 2D / 3D Game of Life</title>
-<meta name="description" content="Conway's Game of Life in 2D and 3D with C++20, MPI Cartesian decomposition, a one-shot Moore-neighbourhood halo exchange, OpenMP and SIMD, scaled to 1,632 ranks on Aurora.">
+<meta name="description" content="Conway's Game of Life in 2D and 3D with C++20, MPI Cartesian decomposition, a one-shot Moore-neighbourhood halo exchange, OpenMP and SIMD, scaled to 6,528 ranks on Aurora.">
 <meta property="og:title" content="ConwayExtreme: Parallel 2D / 3D Game of Life">
-<meta property="og:description" content="C++20 + MPI + OpenMP/SIMD Game of Life, scaled to 1,632 MPI ranks on 16 Aurora nodes.">
+<meta property="og:description" content="C++20 + MPI + OpenMP/SIMD Game of Life, scaled to 6,528 MPI ranks on 64 Aurora nodes.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Cpath fill='%23257de0' d='M1 0h1v1H1zM2 1h1v1H2zM0 2h3v1H0z'/%3E%3C/svg%3E">
 <script>
@@ -63,8 +63,8 @@
       <h1>ConwayExtreme</h1>
       <p class="lede" data-i18n="hero.lede">
         Conway's Game of Life in <strong>2D and 3D</strong>, scaled to
-        <strong><span data-stat="np-max">1,632</span> MPI ranks</strong> on
-        <span data-stat="nodes-max">16</span> Aurora nodes. C++20 with an MPI Cartesian domain decomposition,
+        <strong><span data-stat="np-max">6,528</span> MPI ranks</strong> on
+        <span data-stat="nodes-max">64</span> Aurora nodes. C++20 with an MPI Cartesian domain decomposition,
         a halo exchange that posts every face, edge and corner message at once and overlaps it with
         computation, and branch-free kernels the compiler vectorizes.
       </p>
@@ -112,23 +112,23 @@
     <div class="stats" role="list">
       <div class="card stat" role="listitem">
         <div class="label" data-i18n="stat.strong2d">2D strong-scaling speedup</div>
-        <div class="value" data-stat="strong2d-speedup">910×</div>
-        <div class="note" data-stat="strong2d-note">45.6 s → 0.050 s on 1,632 ranks</div>
+        <div class="value" data-stat="strong2d-speedup">1558×</div>
+        <div class="note" data-stat="strong2d-note">45.6 s → 0.029 s on 6,528 ranks</div>
       </div>
       <div class="card stat" role="listitem">
         <div class="label" data-i18n="stat.strong3d">3D strong-scaling speedup</div>
-        <div class="value" data-stat="strong3d-speedup">639×</div>
-        <div class="note" data-stat="strong3d-note">50.9 s → 0.080 s on 1,632 ranks</div>
+        <div class="value" data-stat="strong3d-speedup">1130×</div>
+        <div class="note" data-stat="strong3d-note">50.9 s → 0.045 s on 6,528 ranks</div>
       </div>
       <div class="card stat" role="listitem">
-        <div class="label" data-i18n="stat.weak2d">2D throughput, 16 nodes</div>
-        <div class="value" data-stat="weak2d-gcups">2.27 T</div>
+        <div class="label" data-i18n="stat.weak2d">2D throughput, <span data-stat="nodes-max">64</span> nodes</div>
+        <div class="value" data-stat="weak2d-gcups">8.70 T</div>
         <div class="note" data-i18n="stat.weak2d-note">cell updates per second (weak scaling)</div>
       </div>
       <div class="card stat" role="listitem">
         <div class="label" data-i18n="stat.checks">Correctness checks on Aurora</div>
-        <div class="value" data-stat="checks">20 / 20</div>
-        <div class="note" data-stat="checks-note">passed, one per process count</div>
+        <div class="value" data-stat="checks">24 / 24</div>
+        <div class="note" data-stat="checks-note">passed, np = 1 … 6,528</div>
       </div>
     </div>
   </div>
@@ -344,17 +344,28 @@
         </div>
       </div>
       <div class="card sim-card">
-        <canvas id="life3d" width="560" height="560" aria-label="Rotating 3D Game of Life, Bays 4555 rule"></canvas>
+        <canvas id="life3d" width="560" height="560" aria-label="Rotating 3D Game of Life, Bays 4555 rule, split into simulated MPI ranks"></canvas>
         <div class="controls">
           <button class="ctl" id="sim3-play" type="button" aria-pressed="true">Pause</button>
           <button class="ctl" id="sim3-seed" type="button" data-i18n="sim.seed">Reseed</button>
+          <label class="check"><span data-i18n="sim.ranks">Ranks</span>
+            <select class="ctl" id="sim3-ranks">
+              <option>1</option><option>2</option><option>4</option><option selected>8</option>
+              <option>12</option><option>16</option><option>27</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="sim3-halo" checked> <span data-i18n="sim.halos">Halos</span></label>
           <label class="check"><input type="checkbox" id="sim3-spin" checked> <span data-i18n="sim.rotate">Rotate</span></label>
           <span class="readout" id="sim3-readout"></span>
         </div>
         <p class="sim-caption" data-i18n="k.caption">3D uses Carter Bays' 4555 rule over all 26 neighbours: a live cell survives
           with 4 or 5 live neighbours and a dead cell is born with exactly 5. <code>update_row_3d</code> reads
           the 26 neighbours through nine row pointers. This 24³ periodic world starts at the same 20 % density
-          as <code>conway3D.cc</code>.</p>
+          as <code>conway3D.cc</code> and is split by <code>MPI_Dims_create(p, 3)</code>, with each rank's block
+          drawn slightly apart. Orange cells are a block's boundary layer, sent to its 26 neighbours every
+          generation. With the same number of cells per rank, a 3D block has far more surface per unit of volume
+          than a 2D one, so the halo is a larger share of the work; the readout gives it for the largest block,
+          the measure used by the halo chart in Results.</p>
       </div>
     </div>
   </div>
@@ -430,8 +441,10 @@
       <div class="section-num">07</div>
       <div>
         <h2 data-i18n="r.h2">Scaling on Aurora</h2>
-        <p data-i18n="r.intro">Pure MPI, 102 ranks per node, up to 16 nodes. 10 PBS jobs, 240 timed runs, 3
-          repetitions per point (median coefficient of variation 0.23 %). Times are the slowest rank's summed
+        <p data-i18n="r.intro">Pure MPI, 102 ranks per node, up to <span data-stat="nodes-max">64</span> nodes.
+          <span data-stat="jobs">14</span> PBS jobs, <span data-stat="runs">287</span> timed runs,
+          <span data-stat="reps">3</span> repetitions per point (median coefficient of variation
+          <span data-stat="cv">0.30</span> %). Times are the slowest rank's summed
           <code>evolve()</code> time, without initialization or output.</p>
       </div>
     </div>
@@ -470,12 +483,12 @@
 
       <div class="card pad">
         <h3 data-i18n="r.split">Where the efficiency goes</h3>
-        <p class="small muted" data-i18n="r.split-p">Efficiency at 16 nodes factors into filling one node (1 → 102 ranks) times spreading
-          over nodes (1 → 16 nodes at 102 ranks each).</p>
+        <p class="small muted" data-i18n="r.split-p">Efficiency at <span data-stat="nodes-max">64</span> nodes factors into filling
+          one node (1 → 102 ranks) times spreading over nodes (1 → <span data-stat="nodes-max">64</span> nodes at 102 ranks each).</p>
         <div class="table-scroll" id="table-split"></div>
-        <p class="callout" id="split-note">Filling a node costs most: with all 102 cores busy, the ranks share memory
-          bandwidth. Going across nodes keeps 90 % or more of that, except 3D strong scaling, whose blocks are
-          smallest and whose halo share is highest.</p>
+        <p class="callout" id="split-note">Filling one node costs 36–40 % of the efficiency: with all 102 cores busy,
+          the ranks share the node's memory bandwidth. Across 64 nodes, weak scaling keeps 88–90 % of what is left,
+          strong scaling 29–38 %.</p>
       </div>
     </div>
   </div>

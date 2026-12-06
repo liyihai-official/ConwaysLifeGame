@@ -81,6 +81,18 @@ def read_checks():
             "total": len(status)}
 
 
+def read_campaign():
+    """Size of the measurement campaign, from the per-point table."""
+    with (TABLES / "points.csv").open(newline="") as handle:
+        points = list(csv.DictReader(handle))
+    jobs = {job for p in points for job in p["jobs"].split()}
+    reps = [int(p["reps"]) for p in points]
+    cv = sorted(float(p["cv_pct"]) for p in points if int(p["reps"]) > 1)
+    middle = len(cv) // 2
+    return {"jobs": len(jobs), "runs": sum(reps), "reps": max(set(reps), key=reps.count),
+            "cv_median": cv[middle] if len(cv) % 2 else (cv[middle - 1] + cv[middle]) / 2}
+
+
 def build_data(out):
     data = {
         "platform": "Aurora (ALCF)",
@@ -93,6 +105,7 @@ def build_data(out):
         "decomposition": read_table("decomposition.csv", ["scaling", "dim", "np", "dims",
                                                            "owned_max", "halo_pct", "inter_pct"]),
         "checks": read_checks(),
+        "campaign": read_campaign(),
     }
     target = out / "data" / "aurora.json"
     target.parent.mkdir(parents=True, exist_ok=True)

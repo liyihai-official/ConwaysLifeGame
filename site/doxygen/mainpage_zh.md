@@ -74,7 +74,7 @@ OMP_NUM_THREADS=4 OMP_DYNAMIC=FALSE \
 
 - `benchmark_script/conway_aurora.sh` 在 ALCF Aurora 上构建程序，并为每个节点数提交一个 PBS 作业，覆盖 2D/3D 的强扩展与弱扩展；每个进程数计时之前都先运行一次正确性测试。
 - `analysis/analyze.py` 把 `results/Aurora/conway` 中的运行 CSV 和日志整理成表格、图和`results/Aurora/analysis/report.md`。
-- 在 Aurora 上最多使用 16 个节点、1,632 个 MPI 进程：2D 强扩展加速比约 910 倍，3D 约 639 倍。详见[项目网站的实验结果](https://conway.liyihai.com/?lang=zh#results)。
+- 在 Aurora 上最多使用 64 个节点、6,528 个 MPI 进程：2D 强扩展加速比约 1558 倍，3D 约 1130 倍。详见[项目网站的实验结果](https://conway.liyihai.com/?lang=zh#results)。
 
 ## 关于本文档
 
