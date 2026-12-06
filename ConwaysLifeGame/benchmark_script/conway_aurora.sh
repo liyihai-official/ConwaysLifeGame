@@ -12,8 +12,13 @@
 #
 #   bash benchmark_script/conway_aurora.sh build         # login node: build into build-aurora/
 #   DRY=1 bash benchmark_script/conway_aurora.sh submit  # preview jobs, estimates, qsub lines
-#   bash benchmark_script/conway_aurora.sh submit        # one PBS job per node count (1-4 nodes)
+#   bash benchmark_script/conway_aurora.sh submit        # one PBS job per node count (1-16 nodes)
 #   bash benchmark_script/conway_aurora.sh summary       # median times, speedup, efficiency
+#
+# `submit` skips node counts whose runs are all in $RESULTS already, and jobs of the same
+# name that are still queued or running, and submits at most MAX_JOBS jobs to the queue
+# (capacity allows 5 per user). Run it again later for the rest, or let it wait:
+#   WAIT=1 nohup bash benchmark_script/conway_aurora.sh submit > submit.log 2>&1 &
 #
 # Pilot first (sizes are uncertain): a short 1-node job on the debug queue, then use the
 # ns/cell/gen that `summary` reports as NS_2D / NS_3D for the estimates of the full run:
@@ -24,17 +29,20 @@
 # every np that fits, each on the first ceil(np/102) nodes.
 #
 # Settings (environment variables; shapes use "x", 2D is YxX, 3D is ZxYxX):
-#   NPS          total MPI process counts     (1 2 4 8 16 32 64 102 128 204 256 306 408)
+#   NPS          total MPI process counts     (1 2 4 8 16 32 48 64 80 96 102 128 204 256 306
+#                                              408 612 816 1224 1632, i.e. up to 16 nodes)
 #   DIMS         "2D 3D"     SCALING  "strong weak"     REPS  repetitions per point (3)
-#   strong: fixed global grid     SHAPE_2D=32768x32768 GENS_2D=100   SHAPE_3D=768x768x768 GENS_3D=50
-#   weak:   fixed grid per rank   WEAK_LOCAL_2D=2048x2048 WEAK_GENS_2D=400
-#                                 WEAK_LOCAL_3D=128x128x128 WEAK_GENS_3D=200
+#   strong: fixed global grid     SHAPE_2D=32768x32768 GENS_2D=100   SHAPE_3D=768x768x768 GENS_3D=100
+#   weak:   fixed grid per rank   WEAK_LOCAL_2D=2048x2048 WEAK_GENS_2D=800
+#                                 WEAK_LOCAL_3D=128x128x128 WEAK_GENS_3D=400
 #   CHECK=1      run tests/conway_correctness once per np before timing it
 #   BUILD_DIR=build-aurora  RESULTS=results/Aurora/conway  NOGPU=1 (MPIR_CVAR_ENABLE_GPU=0)
 # Submit only:
 #   ACCOUNT=dist_relational_alg  QUEUE=capacity  WALLTIME=H:MM:SS (default: from estimate)
 #   GROUP=tier0|none (keep a job's nodes in one rack)  MAIL=address (mail on abort/end)
-#   NS_2D=0.5 NS_3D=2.0 INIT_NS=5 LAUNCH_SEC=5 (estimate inputs: ns per cell-generation per
+#   MAX_JOBS (queued + running jobs allowed in QUEUE: capacity 5, debug/debug-scaling 1)
+#   WAIT=1 WAIT_SEC=300 (keep polling until every pending node count is submitted)
+#   NS_2D=0.43 NS_3D=1.22 INIT_NS=5 LAUNCH_SEC=5 (estimate inputs: ns per cell-generation per
 #   core, ns per global cell for initialization, seconds per mpiexec launch)
 # Build only:  CXX=icpx  AURORA_CXXFLAGS=-march=sapphirerapids  BUILD_JOBS=16
 #
@@ -44,15 +52,15 @@
 
 set -u -o pipefail
 
-NPS=${NPS:-"1 2 4 8 16 32 64 102 128 204 256 306 408"}
+NPS=${NPS:-"1 2 4 8 16 32 48 64 80 96 102 128 204 256 306 408 612 816 1224 1632"}
 PPN_MAX=${PPN_MAX:-102}
 DIMS=${DIMS:-"2D 3D"}
 SCALING=${SCALING:-"strong weak"}
 REPS=${REPS:-3}
 SHAPE_2D=${SHAPE_2D:-32768x32768};           GENS_2D=${GENS_2D:-100}
-SHAPE_3D=${SHAPE_3D:-768x768x768};           GENS_3D=${GENS_3D:-50}
-WEAK_LOCAL_2D=${WEAK_LOCAL_2D:-2048x2048};   WEAK_GENS_2D=${WEAK_GENS_2D:-400}
-WEAK_LOCAL_3D=${WEAK_LOCAL_3D:-128x128x128}; WEAK_GENS_3D=${WEAK_GENS_3D:-200}
+SHAPE_3D=${SHAPE_3D:-768x768x768};           GENS_3D=${GENS_3D:-100}
+WEAK_LOCAL_2D=${WEAK_LOCAL_2D:-2048x2048};   WEAK_GENS_2D=${WEAK_GENS_2D:-800}
+WEAK_LOCAL_3D=${WEAK_LOCAL_3D:-128x128x128}; WEAK_GENS_3D=${WEAK_GENS_3D:-400}
 CHECK=${CHECK:-1}
 BUILD_DIR=${BUILD_DIR:-build-aurora}
 RESULTS=${RESULTS:-results/Aurora/conway}
@@ -153,25 +161,38 @@ do_build() {
 }
 
 # ---------------------------------------------------------------- submit (login node)
-estimate_seconds() {  # space-separated np list -> estimated seconds for one job
-  local np s d shape g total=0 run
-  for np in $1; do
-    (( CHECK )) && total=$(( total + 15 ))
-    for s in $SCALING; do
-      for d in $DIMS; do
-        shape=$(global_shape "$s" "$d" "$np"); g=$(generations "$s" "$d")
-        run=$(awk -v c="$(cells "$shape")" -v np="$np" -v g="$g" -v r="$REPS" \
-                  -v ns="$([[ $d == 2D ]] && echo "${NS_2D:-0.5}" || echo "${NS_3D:-2.0}")" \
-                  -v init="${INIT_NS:-5}" -v launch="${LAUNCH_SEC:-5}" \
-                  'BEGIN { printf "%d", r * (c / np * g * ns * 1e-9 + c * init * 1e-9 + launch) + 0.5 }')
-        total=$(( total + run ))
+# What one np still needs: "<np> check" if its correctness check has not passed, then
+# "<np> <scaling> <dim> <shape> <generations> <rep>" for each run not in any runs_*.csv.
+pending_for() {  # np
+  local np=$1 s d shape g rep
+  if (( CHECK )) && ! grep -qs "^$np,.*,pass," "$RESULTS"/checks_*.csv; then echo "$np check"; fi
+  for s in $SCALING; do
+    for d in $DIMS; do
+      shape=$(global_shape "$s" "$d" "$np"); g=$(generations "$s" "$d")
+      for (( rep = 1; rep <= REPS; rep++ )); do
+        grep -qs "^$s:$d:$np:$shape:$g:$rep," "$RESULTS"/runs_*.csv || echo "$np $s $d $shape $g $rep"
       done
     done
   done
-  echo "$total"
+}
+
+estimate_seconds() {  # pending_for lines on stdin -> estimated seconds
+  awk -v ns2="${NS_2D:-0.43}" -v ns3="${NS_3D:-1.22}" -v init="${INIT_NS:-5}" -v launch="${LAUNCH_SEC:-5}" '
+    $2 == "check" { total += 15; next }
+    { n = split($4, e, "x"); c = 1; for (i = 1; i <= n; i++) c *= e[i]
+      total += c / $1 * $5 * ($3 == "2D" ? ns2 : ns3) * 1e-9 + c * init * 1e-9 + launch }
+    END { printf "%d\n", total + 0.5 }'
 }
 
 hms() { printf '%d:%02d:%02d' $(( $1 / 3600 )) $(( $1 % 3600 / 60 )) $(( $1 % 60 )); }
+
+queue_node_limit() {  # queue nodes -> fails with a message if the queue does not take that size
+  case $1 in
+    capacity)      (( $2 <= 16 )) || { echo "capacity takes 1-16 nodes"; return 1; } ;;
+    debug)         (( $2 <= 2 ))  || { echo "debug takes 1-2 nodes"; return 1; } ;;
+    debug-scaling) (( $2 >= 2 && $2 <= 256 )) || { echo "debug-scaling takes 2-256 nodes"; return 1; } ;;
+  esac
+}
 
 do_submit() {
   validate_settings
@@ -187,41 +208,84 @@ do_submit() {
     command -v qsub > /dev/null || die "qsub not found (run on an Aurora login node)"
   fi
 
-  local -A by_nodes=()
-  local np n
+  local -A by_nodes=() submitted=()
+  local np n msg
   for np in $NPS; do n=$(nodes_for "$np"); by_nodes[$n]+="${by_nodes[$n]:+ }$np"; done
+  for n in "${!by_nodes[@]}"; do msg=$(queue_node_limit "$queue" "$n") || die "nodes=$n: $msg (QUEUE=$queue)"; done
 
-  echo "account=$account queue=$queue scaling=($SCALING) dims=($DIMS) reps=$REPS check=$CHECK"
+  local max_jobs=${MAX_JOBS:-}
+  if [[ -z $max_jobs ]]; then
+    case $queue in capacity) max_jobs=5 ;; debug|debug-scaling) max_jobs=1 ;; *) max_jobs=100 ;; esac
+  fi
+  local user=${USER:-$(id -un)} can_query=0
+  (( ! dry )) && command -v qselect > /dev/null && can_query=1
+
+  echo "account=$account queue=$queue (max $max_jobs jobs) scaling=($SCALING) dims=($DIMS) reps=$REPS check=$CHECK"
   echo "strong: 2D $SHAPE_2D x $GENS_2D gen, 3D $SHAPE_3D x $GENS_3D gen"
   echo "weak (per rank): 2D $WEAK_LOCAL_2D x $WEAK_GENS_2D gen, 3D $WEAK_LOCAL_3D x $WEAK_GENS_3D gen"
-  echo "estimate inputs: NS_2D=${NS_2D:-0.5} NS_3D=${NS_3D:-2.0} ns/cell/gen/core, INIT_NS=${INIT_NS:-5}, LAUNCH_SEC=${LAUNCH_SEC:-5}"
-  for n in $(printf '%s\n' "${!by_nodes[@]}" | sort -n); do
-    local est wall place
-    est=$(estimate_seconds "${by_nodes[$n]}")
-    if [[ -n ${WALLTIME:-} ]]; then wall=$WALLTIME
-    else  # twice the estimate plus 10 minutes, at least 15 minutes, in 5-minute steps
-      local sec=$(( est * 2 + 600 )); (( sec < 900 )) && sec=900
-      wall=$(hms $(( (sec + 299) / 300 * 300 )))
-    fi
-    place=scatter; [[ $group == tier0 ]] && place=scatter:group=tier0
-    local fwd="" v  # this job runs only its own process counts
-    for v in "${FORWARD[@]}"; do
-      if [[ $v == NPS ]]; then fwd+="${fwd:+,}NPS=${by_nodes[$n]}"; else fwd+="${fwd:+,}$v=${!v}"; fi
+  echo "estimate inputs: NS_2D=${NS_2D:-0.43} NS_3D=${NS_3D:-1.22} ns/cell/gen/core, INIT_NS=${INIT_NS:-5}, LAUNCH_SEC=${LAUNCH_SEC:-5}"
+
+  local pass=0 waiting active node_sec=0
+  while :; do
+    pass=$(( pass + 1 )); waiting=0; active=0
+    (( can_query )) && active=$(qselect -u "$user" -q "$queue" 2> /dev/null | wc -l)
+    for n in $(printf '%s\n' "${!by_nodes[@]}" | sort -n); do
+      [[ -n ${submitted[$n]:-} ]] && continue
+      local name=conway_n$n pending nps est wall place runs checks
+      pending=$(for np in ${by_nodes[$n]}; do pending_for "$np"; done)
+      if [[ -z $pending ]]; then
+        (( pass == 1 )) && printf '\nnodes=%s  np: %s  DONE already\n' "$n" "${by_nodes[$n]}"
+        submitted[$n]=done; continue
+      fi
+      if (( can_query )) && [[ -n $(qselect -u "$user" -N "$name" 2> /dev/null) ]]; then
+        (( pass == 1 )) && printf '\nnodes=%s  %s is already queued or running\n' "$n" "$name"
+        submitted[$n]=queued; continue
+      fi
+      nps=$(awk '{ print $1 }' <<< "$pending" | uniq | paste -sd' ' -)
+      checks=$(grep -c ' check$' <<< "$pending"); runs=$(( $(wc -l <<< "$pending") - checks ))
+      est=$(estimate_seconds <<< "$pending")
+      if [[ -n ${WALLTIME:-} ]]; then wall=$WALLTIME
+      else  # twice the estimate plus 10 minutes, at least 15 minutes, in 5-minute steps
+        local sec=$(( est * 2 + 600 )); (( sec < 900 )) && sec=900
+        wall=$(hms $(( (sec + 299) / 300 * 300 )))
+      fi
+      if (( can_query && active >= max_jobs )); then
+        (( pass == 1 )) && printf '\nnodes=%s  np: %s  WAITING: %d jobs already in %s (max %d)\n' \
+          "$n" "$nps" "$active" "$queue" "$max_jobs"
+        waiting=1; continue
+      fi
+      place=scatter; [[ $group == tier0 ]] && place=scatter:group=tier0
+      local fwd="" v  # this job runs only its own process counts that still have work
+      for v in "${FORWARD[@]}"; do
+        if [[ $v == NPS ]]; then fwd+="${fwd:+,}NPS=$nps"; else fwd+="${fwd:+,}$v=${!v}"; fi
+      done
+      local cmd=(qsub -A "$account" -q "$queue" -l "select=$n" -l "walltime=$wall" -l "place=$place"
+                 -N "$name" -v "$fwd")
+      [[ -n ${MAIL:-} ]] && cmd+=(-M "$MAIL" -m ae)
+      cmd+=("$script")
+      printf '\nnodes=%s  np: %s  (%d runs, %d checks to do)  estimate ~%s  walltime %s\n' \
+        "$n" "$nps" "$runs" "$checks" "$(hms "$est")" "$wall"
+      for np in $nps; do
+        local p; p=$(ppn_for "$np")
+        printf '  np=%-4s %3d ranks/node  cores %s\n' "$np" "$p" "$(bind_desc "$p")"
+      done
+      node_sec=$(( node_sec + n * est ))
+      if (( dry )); then
+        printf '  DRY:'; printf ' %q' "${cmd[@]}"; echo
+      else
+        "${cmd[@]}" || die "qsub failed for nodes=$n"
+        active=$(( active + 1 ))
+      fi
+      submitted[$n]=yes
     done
-    local cmd=(qsub -A "$account" -q "$queue" -l "select=$n" -l "walltime=$wall" -l "place=$place"
-               -N "conway_n$n" -v "$fwd")
-    [[ -n ${MAIL:-} ]] && cmd+=(-M "$MAIL" -m ae)
-    cmd+=("$script")
-    printf '\nnodes=%s  np: %s  estimate ~%s  walltime %s\n' "$n" "${by_nodes[$n]}" "$(hms "$est")" "$wall"
-    for np in ${by_nodes[$n]}; do
-      local p; p=$(ppn_for "$np")
-      printf '  np=%-4s %3d ranks/node  cores %s\n' "$np" "$p" "$(bind_desc "$p")"
-    done
-    if (( dry )); then
-      printf '  DRY:'; printf ' %q' "${cmd[@]}"; echo
-    else
-      "${cmd[@]}" || die "qsub failed for nodes=$n"
+    (( pass == 1 )) && printf '\nestimated node-hours for the jobs above: %.1f\n' "$(awk -v s="$node_sec" 'BEGIN { print s / 3600 }')"
+    (( waiting )) || break
+    if (( ! ${WAIT:-0} )); then
+      echo "Some node counts wait for a free slot in $queue; run the same command again later (or add WAIT=1)."
+      break
     fi
+    echo "$(now) waiting ${WAIT_SEC:-300}s for a free slot in $queue ..."
+    sleep "${WAIT_SEC:-300}"
   done
 }
 
