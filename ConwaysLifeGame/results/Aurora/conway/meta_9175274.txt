@@ -1,0 +1,121 @@
+date: 2026-12-06T07:34:13+0000
+job: 9175274.aurora-pbs-0001.hostmgmt.cm.aurora.alcf.anl.gov queue: debug-scaling nodes: 32
+git: 467812e
+--- settings:
+NPS=3264
+PPN_MAX=102
+DIMS=2D 3D
+SCALING=strong weak
+REPS=3
+SHAPE_2D=32768x32768
+GENS_2D=100
+SHAPE_3D=768x768x768
+GENS_3D=100
+WEAK_LOCAL_2D=2048x2048
+WEAK_GENS_2D=800
+WEAK_LOCAL_3D=128x128x128
+WEAK_GENS_3D=400
+CHECK=1
+BUILD_DIR=build-aurora
+RESULTS=results/Aurora/conway
+NOGPU=1
+--- build:
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CXX_COMPILER:STRING=/opt/aurora/26.181.0/oneapi/compiler/latest/bin/icpx
+CMAKE_CXX_COMPILER_AR:FILEPATH=CMAKE_CXX_COMPILER_AR-NOTFOUND
+CMAKE_CXX_COMPILER_RANLIB:FILEPATH=CMAKE_CXX_COMPILER_RANLIB-NOTFOUND
+CMAKE_CXX_FLAGS:STRING=-march=sapphirerapids
+CMAKE_CXX_FLAGS_DEBUG:STRING=-g -Rno-debug-disables-optimization
+CMAKE_CXX_FLAGS_MINSIZEREL:STRING=-Os -DNDEBUG
+CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG
+CMAKE_CXX_FLAGS_RELWITHDEBINFO:STRING=-O2 -g -DNDEBUG
+CONWAY_CPU_TARGET:STRING=default
+CONWAY_ENABLE_OPENMP:BOOL=ON
+CONWAY_TILE_X:STRING=0
+CONWAY_TILE_Y:STRING=0
+CONWAY_VECTOR_REPORT:BOOL=OFF
+CONWAY_VECTOR_WIDTH:STRING=0
+DATA_TYPE:STRING=uint8_t
+DIM_X:STRING=124
+DIM_Y:STRING=124
+DIM_Z:STRING=124
+--- mpich:
+MPICH Version:      5.1.0a1
+MPICH Release date: unreleased development copy
+MPICH ABI:          17:0:5
+MPICH Device:       ch4:ofi
+MPICH configure:    --prefix=/opt/aurora/26.181.0/spack/unified/1.1.1/install/linux-x86_64/mpich-5.0.0.aurora_test.87e2045-frxgreu --disable-maintainer-mode --disable-silent-rules --enable-shared --enable-static --with-pm=no --enable-romio --without-ibverbs --enable-wrapper-rpath=yes --with-yaksa=embedded --with-ze --with-ch4-shmmods=posix,gpudirect --with-hwloc=/opt/aurora/26.181.0/spack/unified/1.1.1/install/linux-x86_64/hwloc-2.12.2-y56qdyp --enable-fortran --with-slurm=no --with-pmi=pmix --with-pmix=/usr --without-cuda --without-hip --with-device=ch4:ofi --with-libfabric=/opt/cray/libfabric/2.3.1 --enable-libxml2 --with-datatype-engine=yaksa --with-xpmem=/usr --with-file-system=daos+lustre+nfs+ufs --with-daos=/usr --enable-timer-type=linux86_cycle --enable-fast=O3,alwaysinline,avx,avx2,avx512f,sse2 --enable-g=no --disable-debuginfo --enable-error-checking=runtime --without-valgrind --enable-ch4-mt=runtime --with-ze=/usr --enable-ze-native=pvc --disable-opencl CC=icx CXX=icpx FC=ifx F77=ifx
+--- modules:
+
+Currently Loaded Modules:
+  1) gcc/14.3.0                            5) cray-pals/1.8.0
+  2) oneapi/release/2026.1.0               6) cray-libpals/1.8.0
+  3) mpich/prd/5.0.0.aurora_test.87e2045   7) gcc-runtime/14.3.0-pzdp6un (H)
+  4) libfabric/2.3.1                       8) tmux/3.5a
+
+  Where:
+   H:  Hidden Module
+
+ 
+
+--- env:
+FI_CXI_DEFAULT_CQ_SIZE=131072
+FI_CXI_DEFAULT_TX_SIZE=1024
+FI_CXI_OFLOW_BUF_COUNT=3
+FI_CXI_OFLOW_BUF_SIZE=12582912
+FI_CXI_RDZV_EAGER_SIZE=2048
+FI_CXI_RDZV_THRESHOLD=16384
+FI_CXI_REQ_BUF_MAX_CACHED=0
+FI_CXI_REQ_BUF_MIN_POSTED=6
+FI_CXI_REQ_BUF_SIZE=12582912
+FI_CXI_RX_MATCH_MODE=hardware
+FI_MR_CACHE_MAX_COUNT=524288
+FI_MR_CACHE_MAX_SIZE=-1
+FI_PROVIDER=cxi,tcp;ofi_rxm
+MPICH_ROOT=/opt/aurora/26.181.0/spack/unified/1.1.1/install/linux-x86_64/mpich-5.0.0.aurora_test.87e2045-frxgreu
+MPIR_CVAR_CH4_OFI_EAGER_THRESHOLD=1000000
+MPIR_CVAR_CH4_OFI_MAX_NICS=1
+MPIR_CVAR_CH4_SHM_POSIX_TOPO_ENABLE=1
+MPIR_CVAR_ENABLE_GPU=0
+MPIR_CVAR_ERROR_CHECKING=1
+MPIR_CVAR_INIT_SKIP_PMI_BARRIER=0
+MPIR_CVAR_PROGRESS_TIMEOUT=600
+OMP_NUM_THREADS=208
+OMP_TARGET_OFFLOAD=MANDATORY
+PALS_PMI=pmix
+PALS_TRANSFER=0
+--- racks (nodes per rack):
+     32 x4717
+--- nodes:
+x4717c2s1b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c2s2b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c2s3b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c2s5b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c2s6b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c2s7b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s0b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s1b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s2b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s3b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s4b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s5b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s6b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c3s7b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s1b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s2b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s3b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s4b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s5b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c4s7b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s0b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s1b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s2b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s3b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s4b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s5b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s6b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c5s7b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c6s0b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c6s1b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c6s2b0n0.hsn.cm.aurora.alcf.anl.gov
+x4717c6s4b0n0.hsn.cm.aurora.alcf.anl.gov

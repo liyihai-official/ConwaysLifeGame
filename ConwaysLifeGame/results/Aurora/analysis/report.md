@@ -1,6 +1,6 @@
 # Conway scaling results: Aurora
 
-Generated 2026-12-06 01:35 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
+Generated 2026-12-06 11:53 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
 
 ## Jobs
 
@@ -16,32 +16,38 @@ Generated 2026-12-06 01:35 by `analysis/analyze.py` from `results/Aurora/conway`
 | 9175062 | capacity | 8 | 816 | 3 | 12 | x4613×8 | 467812e | 2026-12-06T05:30:22+0000 |
 | 9175063 | capacity | 12 | 1224 | 3 | 12 | x4601×12 | 467812e | 2026-12-06T06:17:17+0000 |
 | 9175064 | capacity | 16 | 1632 | 3 | 12 | x4609×16 | 467812e | 2026-12-06T05:40:21+0000 |
+| 9175250 | debug-scaling | 24 | 2448 | 3 | 11 | x4718×24 | 467812e | 2026-12-06T07:06:35+0000 |
+| 9175274 | debug-scaling | 32 | 3264 | 3 | 12 | x4717×32 | 467812e | 2026-12-06T07:34:13+0000 |
+| 9175307 | debug-scaling | 48 | 4896 | 3 | 12 | x4211×48 | 467812e | 2026-12-06T07:50:11+0000 |
+| 9175325 | debug-scaling | 64 | 6528 | 3 | 12 | x4705×64 | 467812e | 2026-12-06T11:43:30+0000 |
 
 Settings shared by every job: `BUILD_DIR=build-aurora`, `CHECK=1`, `DIMS=2D 3D`, `GENS_2D=100`, `NOGPU=1`, `PPN_MAX=102`, `RESULTS=results/Aurora/conway`, `SCALING=strong weak`, `SHAPE_2D=32768x32768`, `SHAPE_3D=768x768x768`, `WEAK_LOCAL_2D=2048x2048`, `WEAK_LOCAL_3D=128x128x128`.
-- `GENS_3D` differs: 9174611: `50`; 9174664: `100`; 9174666: `100`; 9174667: `100`; 9174668: `100`; 9175060: `100`; 9175061: `100`; 9175062: `100`; 9175063: `100`; 9175064: `100`
-- `REPS` differs: 9174611: `1`; 9174664: `3`; 9174666: `3`; 9174667: `3`; 9174668: `3`; 9175060: `3`; 9175061: `3`; 9175062: `3`; 9175063: `3`; 9175064: `3`
-- `WEAK_GENS_2D` differs: 9174611: `400`; 9174664: `800`; 9174666: `800`; 9174667: `800`; 9174668: `800`; 9175060: `800`; 9175061: `800`; 9175062: `800`; 9175063: `800`; 9175064: `800`
-- `WEAK_GENS_3D` differs: 9174611: `200`; 9174664: `400`; 9174666: `400`; 9174667: `400`; 9174668: `400`; 9175060: `400`; 9175061: `400`; 9175062: `400`; 9175063: `400`; 9175064: `400`
+- `GENS_3D` differs: 9174611: `50`; 9174664: `100`; 9174666: `100`; 9174667: `100`; 9174668: `100`; 9175060: `100`; 9175061: `100`; 9175062: `100`; 9175063: `100`; 9175064: `100`; 9175250: `100`; 9175274: `100`; 9175307: `100`; 9175325: `100`
+- `REPS` differs: 9174611: `1`; 9174664: `3`; 9174666: `3`; 9174667: `3`; 9174668: `3`; 9175060: `3`; 9175061: `3`; 9175062: `3`; 9175063: `3`; 9175064: `3`; 9175250: `3`; 9175274: `3`; 9175307: `3`; 9175325: `3`
+- `WEAK_GENS_2D` differs: 9174611: `400`; 9174664: `800`; 9174666: `800`; 9174667: `800`; 9174668: `800`; 9175060: `800`; 9175061: `800`; 9175062: `800`; 9175063: `800`; 9175064: `800`; 9175250: `800`; 9175274: `800`; 9175307: `800`; 9175325: `800`
+- `WEAK_GENS_3D` differs: 9174611: `200`; 9174664: `400`; 9174666: `400`; 9174667: `400`; 9174668: `400`; 9175060: `400`; 9175061: `400`; 9175062: `400`; 9175063: `400`; 9175064: `400`; 9175250: `400`; 9175274: `400`; 9175307: `400`; 9175325: `400`
 
 Build (from the first job's CMakeCache): `CMAKE_CXX_COMPILER=/opt/aurora/26.181.0/oneapi/compiler/latest/bin/icpx`, `CMAKE_BUILD_TYPE=Release`, `CMAKE_CXX_FLAGS=-march=sapphirerapids`, `CMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG`, `CONWAY_ENABLE_OPENMP=ON`, `DATA_TYPE=uint8_t`.
 MPI: MPICH 5.1.0a1, device ch4:ofi.
 
 ## Data quality
 
-- 240 runs used in 4 series, 80 (series, np) points.
+- 287 runs used in 4 series, 96 (series, np) points.
 - Not used (series with < 2 process counts): `strong:3D:102:768x768x768:50:1` (job 9174611), `weak:2D:102:34816x12288:400:1` (job 9174611), `weak:3D:102:2176x384x256:200:1` (job 9174611)
 - strong 2D np=102 combines repetitions from jobs 9174611 9174664 (queues: capacity debug).
-- Correctness checks (tests/conway_correctness): {'pass': 20} for np = 1, 2, 4, 8, 16, 32, 48, 64, 80, 96, 102, 128, 204, 256, 306, 408, 612, 816, 1224, 1632.
-- Check logs: totals over 20 logs: Scalar reference mismatches = 0, Halo exchange mismatches = 0, multi_array assignment failures = 0.
-- Run logs (243): complete 243/243, owned_match 243/243, buffer_match 243/243, one_thread_per_rank 243/243, pinned_single_core 243/243, cores_unique_per_node 243/243, reserved_cores_free 243/243, block_placement 243/243. `owned_match` and `buffer_match` compare every rank's logged block and buffer size with the model in `conway_comm.py`; `block_placement` means rank r ran on entry r % ppn of the bind list.
+- Correctness checks (tests/conway_correctness): {'pass': 24} for np = 1, 2, 4, 8, 16, 32, 48, 64, 80, 96, 102, 128, 204, 256, 306, 408, 612, 816, 1224, 1632, 2448, 3264, 4896, 6528.
+- Check logs: totals over 24 logs: Scalar reference mismatches = 0, Halo exchange mismatches = 0, multi_array assignment failures = 0.
+- Run logs of runs that started (290): complete 290/290, owned_match 290/290, buffer_match 290/290, one_thread_per_rank 290/290, pinned_single_core 290/290, cores_unique_per_node 290/290, reserved_cores_free 290/290, block_placement 290/290. `owned_match` and `buffer_match` compare every rank's logged block and buffer size with the model in `conway_comm.py`; `block_placement` means rank r ran on entry r % ppn of the bind list.
+- Did not start: weak 3D np=2448 repetition 2 (job 9175250): `start failed on x4718c0s3b0n0: No reply from shepherd after 108s`. It has no CSV row, so that point uses the other repetitions.
 - Uneven socket split (> 1 rank) in: np=256 (ppn 86) — the last node holds fewer than ppn ranks.
-- CSV rows with a log: 240/240; CSV time equal to log time: 240/240.
-- Run-to-run variability (coefficient of variation of the repetitions): median 0.23 %, max 2.79 % (strong 2D np=128).
+- CSV rows with a log: 287/287; CSV time equal to log time: 287/287.
+- Points with fewer than 3 repetitions: weak 3D np=2448 (2).
+- Run-to-run variability (coefficient of variation of the repetitions): median 0.30 %, max 4.48 % (strong 2D np=6528).
 
 ## Strong scaling
 
-- **strong 2D (32768×32768 global, 100 generations)**: 45.583 s on 1 rank(s) → 0.050 s on 1632 ranks / 16 nodes; speedup 909.6, efficiency 0.557, 2142.6 Gcell/s. Efficiency stays ≥ 0.9 up to 32 ranks. One full node (102 ranks): efficiency 0.621.
-- **strong 3D (768×768×768 global, 100 generations)**: 50.949 s on 1 rank(s) → 0.080 s on 1632 ranks / 16 nodes; speedup 639.3, efficiency 0.392, 568.4 Gcell/s. Efficiency stays ≥ 0.9 up to 4 ranks. One full node (102 ranks): efficiency 0.604.
+- **strong 2D (32768×32768 global, 100 generations)**: 45.583 s on 1 rank(s) → 0.029 s on 6528 ranks / 64 nodes; speedup 1557.6, efficiency 0.239, 3668.9 Gcell/s. Efficiency stays ≥ 0.9 up to 32 ranks. One full node (102 ranks): efficiency 0.621.
+- **strong 3D (768×768×768 global, 100 generations)**: 50.949 s on 1 rank(s) → 0.045 s on 6528 ranks / 64 nodes; speedup 1129.7, efficiency 0.173, 1004.4 Gcell/s. Efficiency stays ≥ 0.9 up to 4 ranks. One full node (102 ranks): efficiency 0.604.
 
 | dim | ranks | nodes | ranks/node | reps | time (s) | CV % | speedup | efficiency | Gcell/s | ns/cell/gen/core | Karp-Flatt e |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -65,6 +71,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | 2D | 816 | 8 | 102 | 3 | 0.1006 | 0.33 | 452.9 | 0.555 | 1066.9 | 0.765 | 0.0010 |
 | 2D | 1224 | 12 | 102 | 3 | 0.0636 | 0.69 | 717.0 | 0.586 | 1688.9 | 0.725 | 0.0006 |
 | 2D | 1632 | 16 | 102 | 3 | 0.0501 | 1.13 | 909.6 | 0.557 | 2142.6 | 0.762 | 0.0005 |
+| 2D | 2448 | 24 | 102 | 3 | 0.0481 | 0.58 | 946.9 | 0.387 | 2230.4 | 1.098 | 0.0006 |
+| 2D | 3264 | 32 | 102 | 3 | 0.0279 | 1.30 | 1635.1 | 0.501 | 3851.5 | 0.847 | 0.0003 |
+| 2D | 4896 | 48 | 102 | 3 | 0.0305 | 1.63 | 1492.3 | 0.305 | 3515.2 | 1.393 | 0.0005 |
+| 2D | 6528 | 64 | 102 | 3 | 0.0293 | 4.48 | 1557.6 | 0.239 | 3668.9 | 1.779 | 0.0005 |
 | 3D | 1 | 1 | 1 | 3 | 50.9486 | 0.01 | 1.0 | 1.000 | 0.9 | 1.125 | – |
 | 3D | 2 | 1 | 2 | 3 | 26.1116 | 0.08 | 2.0 | 0.976 | 1.7 | 1.153 | 0.0250 |
 | 3D | 4 | 1 | 4 | 3 | 12.7267 | 0.05 | 4.0 | 1.001 | 3.6 | 1.124 | -0.0003 |
@@ -85,11 +95,15 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | 3D | 816 | 8 | 102 | 3 | 0.1329 | 1.78 | 383.3 | 0.470 | 340.8 | 2.394 | 0.0014 |
 | 3D | 1224 | 12 | 102 | 3 | 0.1012 | 0.31 | 503.6 | 0.411 | 447.8 | 2.734 | 0.0012 |
 | 3D | 1632 | 16 | 102 | 3 | 0.0797 | 0.20 | 639.3 | 0.392 | 568.4 | 2.871 | 0.0010 |
+| 3D | 2448 | 24 | 102 | 3 | 0.0649 | 0.42 | 785.2 | 0.321 | 698.1 | 3.507 | 0.0009 |
+| 3D | 3264 | 32 | 102 | 3 | 0.0546 | 0.33 | 933.2 | 0.286 | 829.7 | 3.934 | 0.0008 |
+| 3D | 4896 | 48 | 102 | 3 | 0.0498 | 1.59 | 1023.0 | 0.209 | 909.5 | 5.383 | 0.0008 |
+| 3D | 6528 | 64 | 102 | 3 | 0.0451 | 4.36 | 1129.7 | 0.173 | 1004.4 | 6.499 | 0.0007 |
 
 ## Weak scaling
 
-- **weak 2D (2048×2048 per rank, 800 generations)**: 1.461 s on 1 rank(s) → 2.412 s on 1632 ranks / 16 nodes; efficiency 0.606 (scaled speedup 988.6), 2270.7 Gcell/s. Efficiency stays ≥ 0.9 up to 48 ranks. One full node (102 ranks): efficiency 0.644.
-- **weak 3D (128×128×128 per rank, 400 generations)**: 1.093 s on 1 rank(s) → 1.879 s on 1632 ranks / 16 nodes; efficiency 0.582 (scaled speedup 949.0), 728.5 Gcell/s. Efficiency stays ≥ 0.9 up to 48 ranks. One full node (102 ranks): efficiency 0.642.
+- **weak 2D (2048×2048 per rank, 800 generations)**: 1.461 s on 1 rank(s) → 2.518 s on 6528 ranks / 64 nodes; efficiency 0.580 (scaled speedup 3787.5), 8699.1 Gcell/s. Efficiency stays ≥ 0.9 up to 48 ranks. One full node (102 ranks): efficiency 0.644.
+- **weak 3D (128×128×128 per rank, 400 generations)**: 1.093 s on 1 rank(s) → 1.925 s on 6528 ranks / 64 nodes; efficiency 0.568 (scaled speedup 3705.6), 2844.7 Gcell/s. Efficiency stays ≥ 0.9 up to 48 ranks. One full node (102 ranks): efficiency 0.642.
 
 | dim | ranks | nodes | ranks/node | global grid | reps | time (s) | CV % | efficiency | scaled speedup | Gcell/s | ns/cell/gen/core |
 |:---|---:|---:|---:|:---|---:|---:|---:|---:|---:|---:|---:|
@@ -113,6 +127,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | 2D | 816 | 8 | 102 | 69632x49152 | 3 | 2.4207 | 0.55 | 0.604 | 492.5 | 1131.1 | 0.721 |
 | 2D | 1224 | 12 | 102 | 73728x69632 | 3 | 2.4434 | 0.33 | 0.598 | 731.8 | 1680.9 | 0.728 |
 | 2D | 1632 | 16 | 102 | 98304x69632 | 3 | 2.4117 | 0.33 | 0.606 | 988.6 | 2270.7 | 0.719 |
+| 2D | 2448 | 24 | 102 | 104448x98304 | 3 | 2.4410 | 0.19 | 0.599 | 1465.1 | 3365.1 | 0.727 |
+| 2D | 3264 | 32 | 102 | 131072x104448 | 3 | 2.4651 | 0.15 | 0.593 | 1934.4 | 4443.0 | 0.735 |
+| 2D | 4896 | 48 | 102 | 147456x139264 | 3 | 2.5102 | 0.34 | 0.582 | 2849.4 | 6544.6 | 0.748 |
+| 2D | 6528 | 64 | 102 | 196608x139264 | 3 | 2.5180 | 0.41 | 0.580 | 3787.5 | 8699.1 | 0.750 |
 | 3D | 1 | 1 | 1 | 128x128x128 | 3 | 1.0927 | 0.20 | 1.000 | 1.0 | 0.8 | 1.303 |
 | 3D | 2 | 1 | 2 | 256x128x128 | 3 | 1.1279 | 0.37 | 0.969 | 1.9 | 1.5 | 1.345 |
 | 3D | 4 | 1 | 4 | 256x256x128 | 3 | 1.1381 | 0.27 | 0.960 | 3.8 | 2.9 | 1.357 |
@@ -133,15 +151,19 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | 3D | 816 | 8 | 102 | 2176x1024x768 | 3 | 1.8419 | 0.92 | 0.593 | 484.1 | 371.6 | 2.196 |
 | 3D | 1224 | 12 | 102 | 2176x1152x1024 | 3 | 1.8348 | 1.27 | 0.596 | 728.9 | 559.6 | 2.187 |
 | 3D | 1632 | 16 | 102 | 2176x1536x1024 | 3 | 1.8791 | 0.07 | 0.582 | 949.0 | 728.5 | 2.240 |
+| 3D | 2448 | 24 | 102 | 2176x1536x1536 | 2 | 1.8696 | 0.34 | 0.584 | 1430.8 | 1098.4 | 2.229 |
+| 3D | 3264 | 32 | 102 | 2176x2048x1536 | 3 | 1.9459 | 0.85 | 0.562 | 1832.9 | 1407.1 | 2.320 |
+| 3D | 4896 | 48 | 102 | 2304x2176x2048 | 3 | 2.0173 | 0.68 | 0.542 | 2652.1 | 2036.0 | 2.405 |
+| 3D | 6528 | 64 | 102 | 3072x2176x2048 | 3 | 1.9250 | 0.38 | 0.568 | 3705.6 | 2844.7 | 2.295 |
 
 ## Intra-node vs inter-node efficiency
 
 `intra-node eff.` is the efficiency of the single-node run with the same ranks per node; `inter-node eff.` = efficiency / intra-node eff., i.e. N nodes at that ppn compared with one node at that ppn.
 
-- strong 2D (32768×32768 global, 100 generations): inter-node efficiency vs 1 full node: 2 nodes 0.989, 3 nodes 1.016, 4 nodes 1.009, 6 nodes 0.932, 8 nodes 0.894, 12 nodes 0.943, 16 nodes 0.897.
-- strong 3D (768×768×768 global, 100 generations): inter-node efficiency vs 1 full node: 2 nodes 0.959, 3 nodes 0.941, 4 nodes 0.900, 6 nodes 0.820, 8 nodes 0.778, 12 nodes 0.681, 16 nodes 0.649.
-- weak 2D (2048×2048 per rank, 800 generations): inter-node efficiency vs 1 full node: 2 nodes 0.961, 3 nodes 0.955, 4 nodes 0.931, 6 nodes 0.949, 8 nodes 0.937, 12 nodes 0.929, 16 nodes 0.941.
-- weak 3D (128×128×128 per rank, 400 generations): inter-node efficiency vs 1 full node: 2 nodes 0.945, 3 nodes 0.939, 4 nodes 0.914, 6 nodes 0.935, 8 nodes 0.924, 12 nodes 0.928, 16 nodes 0.906.
+- strong 2D (32768×32768 global, 100 generations): inter-node efficiency vs 1 full node: 2 nodes 0.989, 3 nodes 1.016, 4 nodes 1.009, 6 nodes 0.932, 8 nodes 0.894, 12 nodes 0.943, 16 nodes 0.897, 24 nodes 0.623, 32 nodes 0.807, 48 nodes 0.491, 64 nodes 0.384.
+- strong 3D (768×768×768 global, 100 generations): inter-node efficiency vs 1 full node: 2 nodes 0.959, 3 nodes 0.941, 4 nodes 0.900, 6 nodes 0.820, 8 nodes 0.778, 12 nodes 0.681, 16 nodes 0.649, 24 nodes 0.531, 32 nodes 0.473, 48 nodes 0.346, 64 nodes 0.287.
+- weak 2D (2048×2048 per rank, 800 generations): inter-node efficiency vs 1 full node: 2 nodes 0.961, 3 nodes 0.955, 4 nodes 0.931, 6 nodes 0.949, 8 nodes 0.937, 12 nodes 0.929, 16 nodes 0.941, 24 nodes 0.930, 32 nodes 0.921, 48 nodes 0.904, 64 nodes 0.901.
+- weak 3D (128×128×128 per rank, 400 generations): inter-node efficiency vs 1 full node: 2 nodes 0.945, 3 nodes 0.939, 4 nodes 0.914, 6 nodes 0.935, 8 nodes 0.924, 12 nodes 0.928, 16 nodes 0.906, 24 nodes 0.910, 32 nodes 0.875, 48 nodes 0.844, 64 nodes 0.884.
 
 | scaling | dim | ranks/node | nodes | ranks | time (s) | efficiency | intra-node eff. | inter-node eff. |
 |:---|:---|---:|---:|---:|---:|---:|---:|---:|
@@ -155,6 +177,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | strong | 2D | 102 | 8 | 816 | 0.1006 | 0.555 | 0.621 | 0.894 |
 | strong | 2D | 102 | 12 | 1224 | 0.0636 | 0.586 | 0.621 | 0.943 |
 | strong | 2D | 102 | 16 | 1632 | 0.0501 | 0.557 | 0.621 | 0.897 |
+| strong | 2D | 102 | 24 | 2448 | 0.0481 | 0.387 | 0.621 | 0.623 |
+| strong | 2D | 102 | 32 | 3264 | 0.0279 | 0.501 | 0.621 | 0.807 |
+| strong | 2D | 102 | 48 | 4896 | 0.0305 | 0.305 | 0.621 | 0.491 |
+| strong | 2D | 102 | 64 | 6528 | 0.0293 | 0.239 | 0.621 | 0.384 |
 | strong | 3D | 64 | 1 | 64 | 1.2289 | 0.648 | 0.648 | 1.000 |
 | strong | 3D | 64 | 2 | 128 | 0.5609 | 0.710 | 0.648 | 1.095 |
 | strong | 3D | 102 | 1 | 102 | 0.8272 | 0.604 | 0.604 | 1.000 |
@@ -165,6 +191,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | strong | 3D | 102 | 8 | 816 | 0.1329 | 0.470 | 0.604 | 0.778 |
 | strong | 3D | 102 | 12 | 1224 | 0.1012 | 0.411 | 0.604 | 0.681 |
 | strong | 3D | 102 | 16 | 1632 | 0.0797 | 0.392 | 0.604 | 0.649 |
+| strong | 3D | 102 | 24 | 2448 | 0.0649 | 0.321 | 0.604 | 0.531 |
+| strong | 3D | 102 | 32 | 3264 | 0.0546 | 0.286 | 0.604 | 0.473 |
+| strong | 3D | 102 | 48 | 4896 | 0.0498 | 0.209 | 0.604 | 0.346 |
+| strong | 3D | 102 | 64 | 6528 | 0.0451 | 0.173 | 0.604 | 0.287 |
 | weak | 2D | 64 | 1 | 64 | 1.7837 | 0.819 | 0.819 | 1.000 |
 | weak | 2D | 64 | 2 | 128 | 1.8774 | 0.778 | 0.819 | 0.950 |
 | weak | 2D | 102 | 1 | 102 | 2.2693 | 0.644 | 0.644 | 1.000 |
@@ -175,6 +205,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 2D | 102 | 8 | 816 | 2.4207 | 0.604 | 0.644 | 0.937 |
 | weak | 2D | 102 | 12 | 1224 | 2.4434 | 0.598 | 0.644 | 0.929 |
 | weak | 2D | 102 | 16 | 1632 | 2.4117 | 0.606 | 0.644 | 0.941 |
+| weak | 2D | 102 | 24 | 2448 | 2.4410 | 0.599 | 0.644 | 0.930 |
+| weak | 2D | 102 | 32 | 3264 | 2.4651 | 0.593 | 0.644 | 0.921 |
+| weak | 2D | 102 | 48 | 4896 | 2.5102 | 0.582 | 0.644 | 0.904 |
+| weak | 2D | 102 | 64 | 6528 | 2.5180 | 0.580 | 0.644 | 0.901 |
 | weak | 3D | 64 | 1 | 64 | 1.3485 | 0.810 | 0.810 | 1.000 |
 | weak | 3D | 64 | 2 | 128 | 1.3885 | 0.787 | 0.810 | 0.971 |
 | weak | 3D | 102 | 1 | 102 | 1.7021 | 0.642 | 0.642 | 1.000 |
@@ -185,10 +219,14 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 3D | 102 | 8 | 816 | 1.8419 | 0.593 | 0.642 | 0.924 |
 | weak | 3D | 102 | 12 | 1224 | 1.8348 | 0.596 | 0.642 | 0.928 |
 | weak | 3D | 102 | 16 | 1632 | 1.8791 | 0.582 | 0.642 | 0.906 |
+| weak | 3D | 102 | 24 | 2448 | 1.8696 | 0.584 | 0.642 | 0.910 |
+| weak | 3D | 102 | 32 | 3264 | 1.9459 | 0.562 | 0.642 | 0.875 |
+| weak | 3D | 102 | 48 | 4896 | 2.0173 | 0.542 | 0.642 | 0.844 |
+| weak | 3D | 102 | 64 | 6528 | 1.9250 | 0.568 | 0.642 | 0.884 |
 
 ## Decomposition and halo model
 
-- Largest surface-to-volume ratio (strong): 9.952 % halo cells per owned cell (3D, np=1632, grid 17x12x8).
+- Largest surface-to-volume ratio (strong): 15.596 % halo cells per owned cell (3D, np=6528, grid 24x17x16).
 - Highest modelled inter-node halo rate: 1749 MB/s off one node (strong 3D, np=1632), averaged over the evolve time.
 - `imbalance` = largest owned block / mean block; `min X row` = shortest contiguous (vectorised) row of any rank.
 
@@ -214,6 +252,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | strong | 2D | 816 | 102 | 34x24 | 964x1366 | 1.0007 | 1365 | 0.355 | 2.5 | 14.4 | 67.9 | 148 | 69.0 |
 | strong | 2D | 1224 | 102 | 36x34 | 911x964 | 1.0011 | 963 | 0.428 | 1.7 | 17.2 | 64.1 | 204 | 103.3 |
 | strong | 2D | 1632 | 102 | 48x34 | 683x964 | 1.0007 | 963 | 0.502 | 1.3 | 19.5 | 64.1 | 204 | 131.0 |
+| strong | 2D | 2448 | 102 | 51x48 | 643x683 | 1.0013 | 682 | 0.606 | 0.8 | 25.1 | 66.7 | 292 | 141.9 |
+| strong | 2D | 3264 | 102 | 64x51 | 512x643 | 1.0008 | 642 | 0.703 | 0.6 | 27.9 | 64.2 | 306 | 235.8 |
+| strong | 2D | 4896 | 102 | 72x68 | 456x482 | 1.0022 | 481 | 0.857 | 0.4 | 34.8 | 65.2 | 410 | 218.4 |
+| strong | 2D | 6528 | 102 | 96x68 | 342x482 | 1.0022 | 481 | 1.005 | 0.3 | 39.5 | 64.9 | 410 | 227.2 |
 | strong | 3D | 1 | 1 | 1x1x1 | 768x768x768 | 1.0000 | 768 | 0.783 | 870.8 | 0.0 | 0.0 | 0 | 0.0 |
 | strong | 3D | 2 | 2 | 2x1x1 | 384x768x768 | 1.0000 | 768 | 1.045 | 436.5 | 0.0 | 0.0 | 0 | 0.0 |
 | strong | 3D | 4 | 4 | 2x2x1 | 384x384x768 | 1.0000 | 768 | 1.308 | 218.8 | 0.0 | 0.0 | 0 | 0.0 |
@@ -234,6 +276,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | strong | 3D | 816 | 102 | 17x8x6 | 46x96x128 | 1.0182 | 128 | 8.286 | 1.2 | 28.8 | 1333.0 | 936 | 1027.0 |
 | strong | 3D | 1224 | 102 | 17x9x8 | 46x86x96 | 1.0262 | 96 | 9.129 | 0.8 | 39.8 | 1358.2 | 1396 | 1374.7 |
 | strong | 3D | 1632 | 102 | 17x12x8 | 46x64x96 | 1.0182 | 96 | 9.952 | 0.6 | 49.0 | 1361.6 | 1766 | 1749.4 |
+| strong | 3D | 2448 | 102 | 17x12x12 | 46x64x64 | 1.0182 | 64 | 11.074 | 0.4 | 48.4 | 1014.3 | 1910 | 1600.7 |
+| strong | 3D | 3264 | 102 | 17x16x12 | 46x48x64 | 1.0182 | 64 | 12.196 | 0.3 | 45.4 | 802.5 | 1910 | 1505.2 |
+| strong | 3D | 4896 | 102 | 18x17x16 | 43x46x48 | 1.0262 | 48 | 13.977 | 0.2 | 43.7 | 613.2 | 1936 | 1260.8 |
+| strong | 3D | 6528 | 102 | 24x17x16 | 32x46x48 | 1.0182 | 48 | 15.596 | 0.2 | 49.9 | 576.9 | 1936 | 1309.9 |
 | weak | 2D | 1 | 1 | 1x1 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 0.0 | 0.0 | 0 | 0.0 |
 | weak | 2D | 2 | 2 | 2x1 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 0.0 | 0.0 | 0 | 0.0 |
 | weak | 2D | 4 | 4 | 2x2 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 0.0 | 0.0 | 0 | 0.0 |
@@ -254,6 +300,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 2D | 816 | 102 | 34x24 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 12.5 | 104.1 | 148 | 35.2 |
 | weak | 2D | 1224 | 102 | 36x34 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 16.7 | 136.1 | 204 | 45.6 |
 | weak | 2D | 1632 | 102 | 48x34 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 16.7 | 136.1 | 204 | 46.2 |
+| weak | 2D | 2448 | 102 | 51x48 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 24.4 | 200.2 | 292 | 67.2 |
+| weak | 2D | 3264 | 102 | 64x51 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 25.0 | 204.2 | 306 | 67.9 |
+| weak | 2D | 4896 | 102 | 72x68 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 33.8 | 276.3 | 410 | 90.2 |
+| weak | 2D | 6528 | 102 | 96x68 | 2048x2048 | 1.0000 | 2048 | 0.195 | 8.0 | 33.8 | 276.3 | 410 | 89.9 |
 | weak | 3D | 1 | 1 | 1x1x1 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 0.0 | 0.0 | 0 | 0.0 |
 | weak | 3D | 2 | 2 | 2x1x1 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 0.0 | 0.0 | 0 | 0.0 |
 | weak | 3D | 4 | 4 | 2x2x1 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 0.0 | 0.0 | 0 | 0.0 |
@@ -274,6 +324,10 @@ MPI: MPICH 5.1.0a1, device ch4:ofi.
 | weak | 3D | 816 | 102 | 17x8x6 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 19.4 | 1974.4 | 936 | 439.1 |
 | weak | 3D | 1224 | 102 | 17x9x8 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 28.9 | 2960.6 | 1396 | 660.9 |
 | weak | 3D | 1632 | 102 | 17x12x8 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 37.1 | 3750.2 | 1766 | 817.4 |
+| weak | 3D | 2448 | 102 | 17x12x12 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 40.5 | 4175.8 | 1910 | 914.9 |
+| weak | 3D | 3264 | 102 | 17x16x12 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 39.9 | 4175.8 | 1910 | 879.0 |
+| weak | 3D | 4896 | 102 | 18x17x16 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 40.9 | 4466.7 | 1936 | 907.0 |
+| weak | 3D | 6528 | 102 | 24x17x16 | 128x128x128 | 1.0000 | 128 | 4.761 | 4.2 | 40.9 | 4466.7 | 1936 | 950.4 |
 
 ## Figures
 
@@ -285,7 +339,7 @@ Drawn at their printed width; `figures/figures.tex` holds the LaTeX figure envir
 
 ![weak_scaling](figures/weak_scaling.png)
 
-*Figure 2. Weak scaling on Aurora with a fixed block per process (2D: 2048² cells per process, 800 generations; 3D: 128³ cells per process, 400 generations). Points are medians of 3 runs; error bars span the fastest and slowest run. Shading marks the number of nodes (up to 102 processes per node).*
+*Figure 2. Weak scaling on Aurora with a fixed block per process (2D: 2048² cells per process, 800 generations; 3D: 128³ cells per process, 400 generations). Points are medians of 2-3 runs; error bars span the fastest and slowest run. Shading marks the number of nodes (up to 102 processes per node).*
 
 ![efficiency_vs_ppn](figures/efficiency_vs_ppn.png)
 
