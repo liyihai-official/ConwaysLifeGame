@@ -1,6 +1,6 @@
 # Conway scaling results: Aurora
 
-Generated 2026-12-06 13:35 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
+Generated 2026-12-09 14:58 by `analysis/analyze.py` from `results/Aurora/conway`. Times are the MPI_MAX over ranks of the summed `conway::evolve()` time (no initialisation, no output). Speedup and efficiency use the median of the repetitions and the smallest process count of each series as the base.
 
 ## Jobs
 
