@@ -257,3 +257,66 @@ def first_np_below(points: pd.DataFrame, threshold: float) -> Dict[Tuple, Option
         below = grp[grp["efficiency"] < threshold]
         out[key] = int(below["np"].min()) if not below.empty else None
     return out
+
+
+# ----------------------------------------------------------------------------- one node
+def single_node(points: pd.DataFrame) -> pd.DataFrame:
+    """Single-node points of every series with the throughput of the whole node.
+
+    gcups_linear: the one-process throughput times the processes on the node
+    fraction_linear: gcups_per_node / gcups_linear (the efficiency against one process)
+    cost_vs_one: time per cell update per core relative to one process (1 / fraction_linear),
+                 i.e. how much slower each core works when the node is shared
+    """
+    rows = []
+    for _, grp in points[points["nodes"] == 1].groupby(SERIES_KEYS, sort=True):
+        grp = grp.sort_values("ppn").copy()
+        one = grp[grp["np"] == 1]
+        if one.empty:
+            continue
+        rate = float(one["gcups"].iloc[0])
+        grp["gcups_linear"] = rate * grp["ppn"]
+        grp["fraction_linear"] = grp["gcups_per_node"] / grp["gcups_linear"]
+        grp["cost_vs_one"] = 1.0 / grp["fraction_linear"]
+        rows.append(grp)
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+# ----------------------------------------------------------------------------- grain size
+def grain_table(points: pd.DataFrame, ppn_full: int) -> pd.DataFrame:
+    """Fully populated nodes of every series, indexed by the block each process owns.
+
+    t_gen_ms: median time per generation
+    cost_vs_node: ns per cell update per core relative to one full node of the same series
+                  (= 1 / eff_inter); cost_vs_one: relative to one process
+    Strong and weak runs meet on this axis: a strong run with N cells per process and a weak
+    run with the same block should cost the same per generation.
+    """
+    rows = []
+    for _, grp in points.groupby(SERIES_KEYS, sort=True):
+        full = grp[grp["ppn"] == ppn_full].sort_values("np").copy()
+        node = full[full["nodes"] == 1]
+        if full.empty or node.empty:
+            continue
+        one = grp[grp["np"] == 1]
+        full["t_gen_ms"] = 1e3 * full["t_median"] / full["generations"]
+        full["cost_vs_node"] = full["ns_per_cell_gen_core"] / float(node["ns_per_cell_gen_core"].iloc[0])
+        full["cost_vs_one"] = (full["ns_per_cell_gen_core"] / float(one["ns_per_cell_gen_core"].iloc[0])
+                               if not one.empty else np.nan)
+        rows.append(full)
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def same_grain_pairs(points: pd.DataFrame, rtol: float = 0.01) -> pd.DataFrame:
+    """Strong and weak points with the same dim, process layout and block per process."""
+    keys = ["dim", "np", "nodes", "ppn"]
+    cols = keys + ["cells_per_rank", "t_median", "generations"]
+    strong = points[points["scaling"] == "strong"][cols]
+    weak = points[points["scaling"] == "weak"][cols]
+    pairs = strong.merge(weak, on=keys, suffixes=("_strong", "_weak"))
+    pairs = pairs[np.isclose(pairs["cells_per_rank_strong"], pairs["cells_per_rank_weak"], rtol=rtol)]
+    pairs = pairs.assign(
+        t_gen_ms_strong=1e3 * pairs["t_median_strong"] / pairs["generations_strong"],
+        t_gen_ms_weak=1e3 * pairs["t_median_weak"] / pairs["generations_weak"])
+    pairs["diff_pct"] = 100 * (pairs["t_gen_ms_weak"] / pairs["t_gen_ms_strong"] - 1)
+    return pairs.reset_index(drop=True)

@@ -44,15 +44,16 @@ python -m unittest discover analysis/tests
 | `conway_data.py` | 读 `runs_*.csv` / `checks_*.csv` / `meta_*.txt`；去重、筛选序列；中位数、CV、加速比、效率、Karp–Flatt、节点内/节点间效率分解 |
 | `conway_logs.py` | 解析 `logs/<job>/*.log`；逐 rank 校验子块形状、缓冲区大小、绑核、保留核、rank 放置方式；CSV 时间与日志对账 |
 | `conway_comm.py` | 复现代码里的 `MPI_Dims_create` + 块分解，计算负载不均、面体比、以及跨节点 halo 流量模型 |
-| `conway_plots.py` | 五张会议论文风格的图（matplotlib，PDF/PNG）和 `figures.tex` |
+| `conway_walltime.py` | 从结果文件的时间戳推算每次运行的墙钟时间，拟合计时区间外的时间（启动 + 初始状态） |
+| `conway_plots.py` | 八张会议论文风格的图（matplotlib，PDF/PNG）和 `figures.tex` |
 | `conway_report.py` | CSV / Markdown / LaTeX(booktabs) 表格与报告生成 |
 | `tests/test_analysis.py` | 单元测试，外加对 Aurora 实际结果的一致性测试 |
 
 ## 输出（`results/Aurora/analysis/`）
 
-- `report.md`：作业信息、配置差异、数据质量（正确性检查、日志校验、重复间波动）、强/弱扩展、节点内 vs 节点间、分解与 halo 模型、全部图。
-- `tables/`：`strong_scaling`、`weak_scaling`、`node_scaling`、`decomposition` 各有 `.csv`（全精度）、`.md`、`.tex`；`points.csv` 是每个 (序列, 进程数) 的全部指标；`halo_model.csv`、`log_checks.csv` 是明细。
-- `figures/`：`strong_scaling`、`weak_scaling`、`efficiency_vs_ppn`、`halo_model`（通栏，`figure*`）和 `node_scaling`（单栏，`figure`）；`figures.tex` 是带图注和 `\label{fig:...}` 的 LaTeX 图环境，可直接 `\input`（先设 `\graphicspath`）。
+- `report.md`：作业信息、配置差异、数据质量（正确性检查、日志校验、重复间波动）、强/弱扩展、单节点吞吐、节点内 vs 节点间、粒度（每进程块大小）、分解与 halo 模型、每次运行的墙钟时间、Further work、全部图。
+- `tables/`：`strong_scaling`、`weak_scaling`、`single_node`、`node_scaling`、`grain_size`、`decomposition`、`wall_time` 各有 `.csv`（全精度）、`.md`、`.tex`；`points.csv` 是每个 (序列, 进程数) 的全部指标；`halo_model.csv`、`log_checks.csv`、`wall_times.csv`（每次运行的墙钟时间）是明细。
+- `figures/`：`strong_scaling`、`weak_scaling`、`efficiency_vs_ppn`、`grain_size`、`halo_model`、`wall_time`（通栏，`figure*`）和 `single_node`、`node_scaling`（单栏，`figure`）；`figures.tex` 是带图注和 `\label{fig:...}` 的 LaTeX 图环境，可直接 `\input`（先设 `\graphicspath`）。
 
 ## 图的风格（SC / HPDC 论文）
 
@@ -62,6 +63,8 @@ python -m unittest discover analysis/tests
 - 共享图例放在顶部一行；每条曲线同时用颜色、线型、标记区分（2D 蓝色实线圆点，3D 橙色虚线方块），黑白打印也能分辨。
 - 灰色底纹表示节点数：按整个测试里出现过的节点数排序，相邻的节点数交替加底纹，所以各面板一致、相邻节点数不会连成一片；黑色虚线为理想值。
 - `efficiency_vs_ppn`：单节点上效率随每节点进程数的变化（线），以及没有占满核的多节点运行（空心标记，如 2×64、3×86）；占满核的多节点运行在 `node_scaling` 里。
+- `single_node`：弱扩展单节点的整节点吞吐（Gcell/s，对数坐标），虚线是"单进程 × 进程数"的线性外推。
+- `grain_size`、`wall_time`：实心标记是强扩展，空心标记是弱扩展（颜色、线型仍按 2D/3D 区分）；`grain_size` 的强扩展点旁标着节点数，`wall_time` 的灰色点线是拟合模型。
 - PDF 字体以 TrueType（Type 42）嵌入，没有 Type 3 字体（ACM / IEEE 投稿检查会拒 Type 3）。
 
 ## 指标定义
@@ -71,10 +74,14 @@ python -m unittest discover analysis/tests
 - Karp–Flatt：`e = (1/S − 1/p) / (1 − 1/p)`，只对从 p = 1 开始的强扩展序列计算。
 - 节点内/节点间分解：`intra-node eff.` 是同样每节点进程数（ppn）的单节点效率；`inter-node eff.` = 效率 / intra-node eff.，即 N 个节点相对 1 个节点（同 ppn）的效率。没有同 ppn 单节点数据的点（如 3 节点 × 86）为空。
 - `ns/cell/gen/core` = `t·p / (格点数·代数)`；`Gcell/s` = 每秒更新的格点数（10⁹）。
+- 单节点（`single_node`）：`linear Gcell/s` = 单进程吞吐 × 进程数；`of linear` = 整节点吞吐 / linear（即相对单进程的效率）；`time per cell vs 1 rank` = 1 / of linear，表示节点被占满后每个核慢了多少。
+- 粒度（`grain_size`）：只取占满核的节点（每节点 102 进程），按每进程格点数排列；`vs 1 full node` = 该点的 ns/cell/gen/core 除以同一序列单个满节点的值（= 1 / inter-node eff.），`vs 1 rank` 除以单进程的值。块大小相同的强、弱扩展点（如 2D np=256，3×86）每代时间应当一致，报告里会列出对照。
+- 墙钟时间（`wall_time`）：脚本在每次运行**结束后**写 CSV 行（`date` 是结束时间），所以一次运行的墙钟时间 = 它与同一作业里前一个事件（同一点的上一次重复；第 1 次重复则是正确性检查或上一个点的最后一次重复）结束时间之差，精度 1 秒，包含作业步启动、MPI 初始化、初始状态生成和退出。前一次运行失败或在别的作业里的不计。计时区间外的时间拟合为 `a + c·节点数 + b·全局格点数`（b 按 2D/3D 分开）：b 是初始状态的代价，因为每个 rank 都为全部全局格点抽随机数、只保留自己的块。
 
 ## 数据处理规则
 
 - 与 `conway_aurora.sh summary` 一致：同一个 key 出现多次时按文件名顺序保留第一次。因此 strong 2D np=102 的第 1 次重复来自 debug 队列的试跑作业 9174611，报告里会列出。
 - 只有一个进程数的序列（试跑作业的 3D 50 代、弱扩展 400/200 代）不参与分析，报告里列出被丢弃的行及原因。
-- `summary.csv` 由 `conway_aurora.sh summary` 生成，可能早于最新的作业；一致性测试只比对其中列出的点。新作业（如 12 节点）结果放进 `results/Aurora/conway/` 后重跑 `analyze.py` 即可，图和报告会自动包含。
+- `summary.csv` 由 `conway_aurora.sh summary` 生成，可能早于最新的作业；一致性测试只比对其中列出的点。新作业结果放进 `results/Aurora/conway/` 后重跑 `analyze.py` 即可，图和报告会自动包含。
+- 没能启动的运行（日志里只有 mpiexec 命令和启动器的报错，没有任何 rank 输出，例如作业 9175250 的弱扩展 3D np=2448 第 2 次：`No reply from shepherd`）不算日志校验失败：报告单独列出报错，并确认它没有 CSV 行，该点用其余重复的中位数；重复次数不足的点也会在报告里列出。
 - halo 模型假设 rank 按块放置到节点（rank // ppn = 节点号）。日志没有记录每个 rank 的主机名，但每个 rank 的绑核恰好是绑核列表第 `rank % ppn` 项（报告中的 `block_placement`），与块放置一致。

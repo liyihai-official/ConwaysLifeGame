@@ -10,8 +10,8 @@ Conventions
   * No title inside the image: sub-captions "(a) ..." under the panels; the figure caption
     goes in LaTeX (FigureOut.caption_tex, written to figures.tex).
   * Every series has its own colour, line style and marker, so the figures survive
-    black-and-white printing. 2D/3D use categorical slots 1-2 (blue, orange), checked with
-    the dataviz palette validator; every value is also in the tables.
+    black-and-white printing. 2D/3D use the colour-blind-safe Okabe-Ito blue (#0072B2) and
+    orange (#E69F00); every value is also in the tables.
   * Node counts are marked by grey bands that alternate between neighbouring node counts of
     the whole campaign, so every panel shades the same node counts.
   * PDF fonts are embedded as TrueType (Type 42), never Type 3.
@@ -53,8 +53,8 @@ INK = "#000000"
 GRID = "#dcdcdc"
 BAND = "#ededed"
 DIM_STYLE = {
-    "2D": dict(color="#257de0", marker="o", linestyle="-"),
-    "3D": dict(color="#f47230", marker="s", linestyle=(0, (4, 1.5))),
+    "2D": dict(color="#0072B2", marker="o", linestyle="-"),     # Okabe-Ito blue
+    "3D": dict(color="#E69F00", marker="s", linestyle=(0, (4, 1.5))),  # Okabe-Ito orange
 }
 REF_STYLE = dict(color=INK, linewidth=0.8, linestyle=(0, (2, 1.5)), zorder=2)
 
@@ -159,16 +159,20 @@ def _reps(points: pd.DataFrame) -> str:
 
 
 # ----------------------------------------------------------------------------- drawing helpers
-def _log2_axis(ax, values, axis: str = "x", ticks: Sequence[float] = None) -> None:
+def _log2_axis(ax, values, axis: str = "x", ticks: Sequence[float] = None, step: int = 1,
+               minor: Sequence[float] = ()) -> None:
+    """Log2 axis labelled at powers of 2 (every `step`-th one) unless `ticks` is given;
+    `minor` adds unlabelled ticks, e.g. at node counts that are not powers of 2."""
     values = [float(v) for v in values if v > 0]
     lo, hi = min(values), max(values)
     if ticks is None:
-        ticks = [2 ** k for k in range(0, 13) if lo / 1.5 <= 2 ** k <= hi * 1.5]
+        ticks = [2 ** k for k in range(0, 13, step) if lo / 1.5 <= 2 ** k <= hi * 1.5]
     target = ax.xaxis if axis == "x" else ax.yaxis
     (ax.set_xscale if axis == "x" else ax.set_yscale)("log", base=2)
     target.set_major_locator(FixedLocator(ticks))
     target.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-    target.set_minor_locator(NullLocator())
+    extra = [m for m in minor if m not in ticks]
+    target.set_minor_locator(FixedLocator(extra) if extra else NullLocator())
 
 
 def _np_axis(ax, data: pd.DataFrame, label: str = "MPI processes") -> None:
@@ -272,7 +276,7 @@ def fig_strong(points: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
         series(ax1, grp["np"], grp["speedup"], dim, grp["speedup_lo"], grp["speedup_hi"], label)
         series(ax2, grp["np"], grp["efficiency"], dim, grp["efficiency_lo"], grp["efficiency_hi"],
                label)
-    _log2_axis(ax1, list(nps) + list(data["speedup"]), axis="y")
+    _log2_axis(ax1, list(nps) + list(data["speedup"]), axis="y", step=2)
     ax1.set_ylim(nps[0] / 1.3, nps[-1] * 3)
     ax1.set_ylabel("Speedup")
     ax2.set_ylim(0, 1.15)
@@ -399,7 +403,7 @@ def fig_node_scaling(points: pd.DataFrame, platform: str, ppn: int, out_dir: Pat
         for dim, grp in data[data["scaling"] == scaling].groupby("dim"):
             grp = grp.sort_values("nodes")
             series(ax, grp["nodes"], grp["eff_inter"], dim, label=dim)
-        _log2_axis(ax, nodes, ticks=nodes)
+        _log2_axis(ax, nodes, minor=nodes)
         ax.set_xlim(nodes[0] / 1.25, nodes[-1] * 1.25)
         ax.set_ylim(lo, hi)
         ax.set_xlabel("Nodes")
@@ -437,7 +441,7 @@ def fig_halo(model: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
     multi = data[data["nodes"] > 1]
     if not multi.empty:
         node_bands(ax2, multi)
-        _log2_axis(ax2, multi["np"], ticks=sorted(multi["np"].unique()))
+        _log2_axis(ax2, multi["np"])
         ax2.set_xlim(multi["np"].min() / 1.15, multi["np"].max() * 1.15)
         rate = multi["inter_node_MBps_max"]
         ax2.set_ylim(rate.min() / 2, rate.max() * 3)
@@ -458,6 +462,182 @@ def fig_halo(model: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
         f"consecutive blocks of {ppn}."))
 
 
+def _marks(ax, x, y, dim: str, filled: bool = True, line: bool = True,
+           label: Optional[str] = None, zorder: int = 4) -> None:
+    """A dim-styled series; open markers (filled=False) set weak scaling apart from strong."""
+    style = DIM_STYLE[dim]
+    ax.plot(np.asarray(x, float), np.asarray(y, float), color=style["color"],
+            linestyle=style["linestyle"] if line else "none", marker=style["marker"],
+            markeredgecolor=style["color"], markerfacecolor=style["color"] if filled else "white",
+            markeredgewidth=0.8, label=label or dim, zorder=zorder)
+
+
+def _log10_axis(axis, fmt=lambda k: f"$10^{{{k}}}$") -> None:
+    axis.set_major_locator(LogLocator(base=10))
+    axis.set_major_formatter(FuncFormatter(lambda v, _: fmt(int(round(np.log10(v))))))
+    axis.set_minor_locator(NullLocator())
+
+
+def fig_single_node(single: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
+                    formats) -> Optional[FigureOut]:
+    """Throughput of one node against the processes on it (weak scaling: fixed block per
+    process), with the linear extrapolation of one process."""
+    if single is None or single.empty:
+        return None
+    scaling = "weak" if "weak" in set(single["scaling"]) else "strong"
+    data = single[single["scaling"] == scaling]
+    fig, ax = plt.subplots(figsize=(_STATE["paper"].column, 2.2))
+    top = int(data["ppn"].max())
+    ends = {}
+    for dim, grp in data.groupby("dim"):
+        grp = grp.sort_values("ppn")
+        ax.plot(grp["ppn"], grp["gcups_linear"], **REF_STYLE)
+        series(ax, grp["ppn"], grp["gcups_per_node"], dim, label=_series_label(grp))
+        ends[dim] = grp.iloc[-1]
+    note = [f"{top} processes:"] + [f"{dim}: {row['fraction_linear']:.2f} of linear"
+                                    for dim, row in sorted(ends.items())]
+    ax.text(0.97, 0.05, "\n".join(note), transform=ax.transAxes, ha="right", va="bottom",
+            fontsize=6.5, color=INK, linespacing=1.3)
+    ticks = sorted({2 ** k for k in range(0, 12) if 2 ** k < top * 0.8} | {top})
+    _log2_axis(ax, data["ppn"], ticks=ticks)
+    ax.set_xlim(0.75, top * 1.3)
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.yaxis.set_minor_locator(NullLocator())
+    lo = data[["gcups_per_node", "gcups_linear"]].min().min()
+    hi = data[["gcups_per_node", "gcups_linear"]].max().max()
+    ax.set_ylim(lo / 1.5, hi * 1.5)
+    ax.set_xlabel("Processes on the node")
+    ax.set_ylabel("Node throughput (Gcell/s)")
+    handles = _shared_handles(ax, with_ideal=False)
+    handles.append(Line2D([], [], label="Linear", **{k: v for k, v in REF_STYLE.items() if k != "zorder"}))
+    finish(fig, handles)
+    out = FigureOut("single_node", "column", save(fig, out_dir, "single_node", formats))
+
+    def caption(latex: bool) -> str:
+        text = (f"{scaling.capitalize()} scaling on one {platform} node: cell updates per second of "
+                f"the whole node against the processes on it ("
+                + "; ".join(_series_caption(g, latex) for _, g in data.groupby("dim"))
+                + "). Dotted: one process times the number of processes.")
+        if {"2D", "3D"} <= set(ends):
+            a, b = ends["2D"], ends["3D"]
+            text += (f" With {int(a['ppn'])} processes each core works {a['cost_vs_one']:.2f}"
+                     + (r"$\times$" if latex else "×") + f" (2D) and {b['cost_vs_one']:.2f}"
+                     + (r"$\times$" if latex else "×") + " (3D) slower than alone, although the 3D "
+                     f"node updates {a['gcups_per_node'] / b['gcups_per_node']:.1f}"
+                     + (r"$\times$" if latex else "×") + " fewer cells per second.")
+        return text
+    return _both_captions(out, caption)
+
+
+def fig_grain(grain: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
+              formats) -> Optional[FigureOut]:
+    """Cost per cell update per core against the block per process, strong and weak scaling
+    on fully populated nodes."""
+    if grain is None or grain.empty:
+        return None
+    dims = sorted(grain["dim"].unique())
+    fig, axes = plt.subplots(1, len(dims), figsize=(_STATE["paper"].text, 2.2), squeeze=False)
+    axes = axes[0]
+    for i, (ax, dim) in enumerate(zip(axes, dims)):
+        grp = grain[grain["dim"] == dim]
+        strong = grp[grp["scaling"] == "strong"].sort_values("cells_per_rank")
+        weak = grp[grp["scaling"] == "weak"]
+        ref = strong if not strong.empty else weak
+        node_ns = float((ref["ns_per_cell_gen_core"] / ref["cost_vs_node"]).iloc[0])
+        one_ns = float((ref["ns_per_cell_gen_core"] / ref["cost_vs_one"]).iloc[0])
+        ax.axhline(one_ns, **REF_STYLE)
+        ax.axhline(node_ns, color=INK, linewidth=0.8, linestyle=(0, (5, 1.5, 1, 1.5)), zorder=2)
+        if not strong.empty:
+            _marks(ax, strong["cells_per_rank"], strong["ns_per_cell_gen_core"], dim, label="strong")
+            for _, row in strong.iterrows():
+                ax.annotate(f"{int(row['nodes'])}", (row["cells_per_rank"], row["ns_per_cell_gen_core"]),
+                            xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
+                            fontsize=6, color=INK)
+        if not weak.empty:
+            _marks(ax, weak["cells_per_rank"], weak["ns_per_cell_gen_core"], dim, filled=False,
+                   line=False, label="weak", zorder=5)
+        ax.set_xscale("log")
+        _log10_axis(ax.xaxis)
+        x = grp["cells_per_rank"]
+        ax.set_xlim(x.min() / 1.6, x.max() * 1.6)
+        ax.set_ylim(0, grp["ns_per_cell_gen_core"].max() * 1.18)
+        ax.set_xlabel("Cells per process")
+        if i == 0:
+            ax.set_ylabel("ns per cell update per core")
+        sizes = []
+        if not strong.empty:
+            sizes.append(f"{size_text(strong['shape'].iloc[0])} global")
+        if not weak.empty:
+            sizes.append(f"{size_text(weak['size'].iloc[0])} per process")
+        subcaption(ax, f"({'ab'[i]}) {dim}: " + ", ".join(sizes))
+    marker = dict(marker="o", markersize=4, markeredgecolor=INK, markeredgewidth=0.8)
+    handles = [Line2D([], [], color=INK, linestyle="-", markerfacecolor=INK,
+                      label="Strong scaling (labels: nodes)", **marker),
+               Line2D([], [], color=INK, linestyle="none", markerfacecolor="white",
+                      label="Weak scaling, 1 to %d nodes" % int(grain["nodes"].max()), **marker),
+               Line2D([], [], label="One process", **{k: v for k, v in REF_STYLE.items() if k != "zorder"}),
+               Line2D([], [], color=INK, linewidth=0.8, linestyle=(0, (5, 1.5, 1, 1.5)),
+                      label=f"One full node ({ppn} processes)")]
+    finish(fig, handles)
+    out = FigureOut("grain_size", "text", save(fig, out_dir, "grain_size", formats))
+    return _both_captions(out, lambda latex: (
+        f"Cost of one cell update per core against the block each process owns, on fully "
+        f"populated {platform} nodes ({ppn} processes each). Strong scaling (filled, labelled with "
+        f"the number of nodes) shrinks the block as nodes are added; weak scaling (open) keeps it "
+        f"fixed. Dotted: one process; dash-dotted: one full node. Medians of {_reps(grain)} runs."))
+
+
+def fig_wall(table: pd.DataFrame, fit, platform: str, ppn: int, out_dir: Path,
+             formats) -> Optional[FigureOut]:
+    """Wall time per run against the number of nodes, and the share spent in the timed loop."""
+    if table is None or table.empty:
+        return None
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(_STATE["paper"].text, 2.2))
+    model_style = dict(color="#7a7a7a", linewidth=0.8, linestyle=(0, (1, 1.2)), zorder=3)
+    for (scaling, dim), grp in table.groupby(["scaling", "dim"]):
+        grp = grp.sort_values("nodes")
+        label = f"{scaling.capitalize()} {dim}"
+        filled = scaling == "strong"
+        _marks(ax1, grp["nodes"], grp["wall_s"], dim, filled=filled, label=label)
+        ax1.plot(grp["nodes"], grp["outside_model_s"] + grp["evolve_s"], **model_style)
+        _marks(ax2, grp["nodes"], grp["evolve_pct"], dim, filled=filled, label=label)
+    nodes = sorted(table["nodes"].unique())
+    for ax in (ax1, ax2):
+        _log2_axis(ax, nodes, minor=nodes)
+        ax.set_xlim(nodes[0] / 1.25, nodes[-1] * 1.25)
+        ax.set_xlabel("Nodes")
+        ax.set_yscale("log")
+        ax.yaxis.set_minor_locator(NullLocator())
+    ax1.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    ax1.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax1.set_ylim(table["wall_s"].min() / 1.6, table["wall_s"].max() * 1.6)
+    ax1.set_ylabel("Wall time per run (s)")
+    ax2.yaxis.set_major_locator(LogLocator(base=10))
+    ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: _pct(v)))
+    ax2.set_ylim(table["evolve_pct"].min() / 2, 100)
+    ax2.set_ylabel("Timed evolve / wall time")
+    subcaption(ax1, "(a) Wall time per run")
+    subcaption(ax2, "(b) Share of the wall time in the timed loop")
+    handles = _shared_handles(ax1, with_ideal=False)
+    handles.append(Line2D([], [], label="Model", **{k: v for k, v in model_style.items() if k != "zorder"}))
+    finish(fig, handles)
+    out = FigureOut("wall_time", "text", save(fig, out_dir, "wall_time", formats))
+
+    def caption(latex: bool) -> str:
+        times, cdot = (r"$\times$", r"$\cdot$") if latex else ("×", "·")
+        b = ", ".join(f"{1e9 * v:.1f} ns ({d})" for d, v in sorted(fit.b.items()))
+        return (f"Wall time per run on fully populated {platform} nodes: the time from the end of the "
+                f"previous run of the same job to the end of this one (timestamps of 1 s), so it holds "
+                f"the job-step launch, MPI start-up, the initial state and teardown besides the timed "
+                f"loop. Filled: strong scaling; open: weak scaling. (a) Dotted: timed loop plus the "
+                f"fitted time outside it, a + c{cdot}nodes + b{cdot}global cells, with a = {fit.a:.1f} s, "
+                f"c = {fit.c:.3f} s per node and b = {b} per global cell. (b) Timed evolve time as a "
+                f"share of the wall time.")
+    return _both_captions(out, caption)
+
+
 def latex_snippets(figures: Sequence[FigureOut], paper: str) -> str:
     """figure / figure* environments ready to \\input; set \\graphicspath to the figures folder."""
     lines = [f"% Generated by analysis/analyze.py (paper preset: {paper}).",
@@ -474,8 +654,9 @@ def latex_snippets(figures: Sequence[FigureOut], paper: str) -> str:
 
 
 def make_all(points: pd.DataFrame, model: pd.DataFrame, platform: str, ppn: int, out_dir: Path,
-             formats: Sequence[str], paper: str = "acm",
-             usetex: bool = False) -> Dict[str, FigureOut]:
+             formats: Sequence[str], paper: str = "acm", usetex: bool = False,
+             single: Optional[pd.DataFrame] = None, grain: Optional[pd.DataFrame] = None,
+             walls: Optional[pd.DataFrame] = None, fit=None) -> Dict[str, FigureOut]:
     apply_style(paper, usetex)
     _STATE["nodes"] = sorted(int(n) for n in points["nodes"].unique())
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -483,8 +664,11 @@ def make_all(points: pd.DataFrame, model: pd.DataFrame, platform: str, ppn: int,
         fig_strong(points, platform, ppn, out_dir, formats),
         fig_weak(points, platform, ppn, out_dir, formats),
         fig_ppn(points, platform, ppn, out_dir, formats),
+        fig_single_node(single, platform, ppn, out_dir, formats),
         fig_node_scaling(points, platform, ppn, out_dir, formats),
+        fig_grain(grain, platform, ppn, out_dir, formats),
         fig_halo(model, platform, ppn, out_dir, formats),
+        fig_wall(walls, fit, platform, ppn, out_dir, formats) if fit is not None else None,
     ]
     figures = {f.name: f for f in results if f is not None}
     (out_dir / "figures.tex").write_text(latex_snippets(list(figures.values()), paper))

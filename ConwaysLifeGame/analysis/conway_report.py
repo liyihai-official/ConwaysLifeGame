@@ -115,6 +115,27 @@ DECOMP_COLS = [
 ]
 
 
+SINGLE_COLS = [
+    Col("scaling", "scaling"), Col("dim", "dim"), Col("ppn", "ranks"),
+    Col("t_median", "time (s)", "{:.4f}"), Col("gcups_per_node", "Gcell/s per node", "{:.1f}"),
+    Col("gcups_linear", "linear Gcell/s", "{:.1f}"), Col("fraction_linear", "of linear", "{:.3f}"),
+    Col("cost_vs_one", "time per cell vs 1 rank", "{:.3f}"),
+]
+GRAIN_COLS = [
+    Col("scaling", "scaling"), Col("dim", "dim"), Col("nodes", "nodes"), Col("np", "ranks"),
+    Col("cells_per_rank", "cells/rank", "{:,.0f}"), Col("t_gen_ms", "ms/generation", "{:.3f}"),
+    Col("ns_per_cell_gen_core", "ns/cell/gen/core", "{:.3f}"),
+    Col("cost_vs_node", "vs 1 full node", "{:.3f}"), Col("cost_vs_one", "vs 1 rank", "{:.3f}"),
+]
+WALL_COLS = [
+    Col("scaling", "scaling"), Col("dim", "dim"), Col("nodes", "nodes"), Col("np", "ranks"),
+    Col("global_gcells", "global Gcells", "{:.2f}"), Col("runs_timed", "runs"),
+    Col("wall_s", "wall s/run", "{:.0f}"), Col("evolve_s", "evolve s", "{:.3f}"),
+    Col("evolve_pct", "evolve %", "{:.2f}"), Col("outside_s", "outside s", "{:.1f}"),
+    Col("outside_model_s", "model outside s", "{:.1f}"), Col("init_model_s", "model init s", "{:.1f}"),
+]
+
+
 # ----------------------------------------------------------------------------- report
 def _fmt_list(values) -> str:
     return ", ".join(str(v) for v in values)
@@ -210,10 +231,128 @@ def _node_bullets(points: pd.DataFrame, ppn_full: int) -> List[str]:
     return out
 
 
+def _single_node_bullets(single: pd.DataFrame) -> List[str]:
+    if single is None or single.empty:
+        return []
+    out = []
+    scaling = "weak" if "weak" in set(single["scaling"]) else "strong"
+    data = single[single["scaling"] == scaling]
+    ends = {}
+    for dim, grp in data.groupby("dim"):
+        grp = grp.sort_values("ppn")
+        last = grp.iloc[-1]
+        ends[dim] = last
+        linear = grp[grp["fraction_linear"] >= 0.95]
+        knee = linear.iloc[-1] if not linear.empty else grp.iloc[0]
+        out.append(f"- {scaling} {dim}, one node: with {int(last['ppn'])} processes the node reaches "
+                   f"{last['fraction_linear']:.3f} of linear throughput ({last['gcups_per_node']:.1f} of "
+                   f"{last['gcups_linear']:.1f} Gcell/s); each core takes {last['cost_vs_one']:.3f}× as long "
+                   f"per cell as one process alone. Throughput stays within 5 % of linear up to "
+                   f"{int(knee['ppn'])} processes ({knee['gcups_per_node']:.1f} Gcell/s) and keeps rising "
+                   f"after that, so fully populated nodes give the most cell updates per node-hour.")
+    if {"2D", "3D"} <= set(ends):
+        a, b = ends["2D"], ends["3D"]
+        out.append(f"- The per-core slowdown is the same in 2D ({a['cost_vs_one']:.3f}×) and 3D "
+                   f"({b['cost_vs_one']:.3f}×), although the full 3D node updates "
+                   f"{a['gcups_per_node'] / b['gcups_per_node']:.1f}× fewer cells per second. With one-byte "
+                   f"cells, an update reads about one byte and writes one in both cases (neighbouring rows "
+                   f"or planes stay in cache), so 3D asks for roughly a third of the memory bandwidth of 2D: "
+                   f"memory bandwidth alone does not explain the loss. Core frequency with every core busy "
+                   f"and the shared caches are candidates; neither was measured in these runs.")
+    return out
+
+
+def _grain_bullets(grain: pd.DataFrame, pairs: pd.DataFrame) -> List[str]:
+    out = []
+    if pairs is not None:
+        for _, r in pairs.iterrows():
+            out.append(f"- Strong and weak runs with the same block agree: {r['dim']} np={int(r['np'])} "
+                       f"({int(r['nodes'])}×{int(r['ppn'])}), {r['cells_per_rank_strong']:,.0f} cells per "
+                       f"process: {r['t_gen_ms_strong']:.3f} ms (strong) vs {r['t_gen_ms_weak']:.3f} ms "
+                       f"(weak) per generation ({r['diff_pct']:+.1f} %).")
+    if grain is None or grain.empty:
+        return out
+    for (scaling, dim), grp in grain.groupby(["scaling", "dim"]):
+        grp = grp.sort_values("cells_per_rank", ascending=False)
+        if scaling == "strong":
+            over = grp[grp["cost_vs_node"] > 1.15]
+            within = grp if over.empty else grp[grp["cells_per_rank"] > over["cells_per_rank"].iloc[0]]
+            small = grp.iloc[-1]
+            text = (f"- strong {dim}: the cost per cell stays within 15 % of one full node down to "
+                    f"{within['cells_per_rank'].iloc[-1]:,.0f} cells per process "
+                    f"({int(within['nodes'].iloc[-1])} nodes); at the smallest block, "
+                    f"{small['cells_per_rank']:,.0f} cells ({int(small['nodes'])} nodes), it is "
+                    f"{small['cost_vs_node']:.2f}× one full node.")
+            fastest = grp.loc[grp["t_gen_ms"].idxmin()]
+            if int(fastest["nodes"]) != int(grp["nodes"].max()):
+                after = grp[grp["nodes"] > fastest["nodes"]].sort_values("nodes")
+                text += (f" The time per generation is lowest at {int(fastest['nodes'])} nodes "
+                         f"({fastest['t_gen_ms']:.3f} ms) and does not fall with more nodes: "
+                         + ", ".join(f"{int(n)} nodes {t:.3f} ms" for n, t in zip(after["nodes"], after["t_gen_ms"]))
+                         + ".")
+            out.append(text)
+        else:
+            multi = grp[grp["nodes"] > 1]
+            if not multi.empty:
+                out.append(f"- weak {dim}, fixed {grp['cells_per_rank'].iloc[0]:,.0f} cells per process: "
+                           f"{multi['cost_vs_node'].min():.2f}–{multi['cost_vs_node'].max():.2f}× one full "
+                           f"node from {int(multi['nodes'].min())} to {int(multi['nodes'].max())} nodes.")
+    return out
+
+
+def _wall_bullets(walls: pd.DataFrame, table: pd.DataFrame, fit) -> List[str]:
+    if walls is None or table is None or table.empty:
+        return []
+    out = [f"- Wall time per run (end of the previous run of the same job to the end of this one, "
+           f"1 s resolution) is known for {int(walls['wall_s'].notna().sum())} of {len(walls)} runs; "
+           f"for the others the run before it failed or ran in another job. It includes the job-step launch, MPI "
+           f"start-up, the initial state and teardown besides the timed loop."]
+    for (scaling, dim), grp in table.groupby(["scaling", "dim"]):
+        grp = grp.sort_values("nodes")
+        first, last = grp.iloc[0], grp.iloc[-1]
+        unit = "node" if int(first["nodes"]) == 1 else "nodes"
+        out.append(f"- {scaling} {dim}: {first['wall_s']:.0f} s per run on {int(first['nodes'])} {unit} "
+                   f"({first['global_gcells']:.2f} Gcells) → {last['wall_s']:.0f} s on {int(last['nodes'])} "
+                   f"nodes ({last['global_gcells']:.2f} Gcells), of which {last['evolve_s']:.3f} s "
+                   f"({last['evolve_pct']:.2f} %) is the timed evolve.")
+    b = ", ".join(f"{1e9 * v:.2f} ns ({d})" for d, v in sorted(fit.b.items()))
+    out.append(f"- Time outside the timed loop ≈ a + c·nodes + b·global cells with a = {fit.a:.2f} s, "
+               f"c = {fit.c:.3f} s per node, b = {b} per global cell (R² = {fit.r2:.3f}, RMS residual "
+               f"{fit.rms:.1f} s over {fit.runs} runs).")
+    worst = table.loc[table["init_model_s"].idxmax()]
+    out.append(f"- The b term is the initial state: every rank draws the random value of every global "
+               f"cell and keeps only its own block (`conway2D.cc`, `conway3D.cc`), so it follows the "
+               f"global grid, not the block per rank. It lies outside the timed loop and does not change "
+               f"the scaling results, but it is about {worst['init_model_s']:.0f} s of each "
+               f"{worst['wall_s']:.0f}-s {worst['scaling']} {worst['dim']} run on {int(worst['nodes'])} nodes.")
+    return out
+
+
+FURTHER_WORK = [
+    "- **Split the evolve time into phases and report every rank, not only the slowest.** Each "
+    "generation of `conway::evolve` posts the halo receives and sends, updates the interior while "
+    "the messages are in flight, waits in `finish_halo_exchange` (`MPI_Waitall`) and then updates the "
+    "boundary. Only the per-rank sum of the whole call, reduced with `MPI_MAX`, is logged now. "
+    "Accumulate the four phases (post, interior, wait, boundary) per rank, reduce each with the minimum, "
+    "mean and maximum over ranks (or write all ranks), and parse them in `conway_logs.py`.",
+    "- Questions it answers: how much of the strong-scaling loss across nodes is waiting for halos "
+    "rather than computing; why strong 2D stops getting faster at about 0.3 ms per generation from 32 "
+    "nodes on; whether the 24-node 2D dip comes from a few slow ranks or nodes (maximum well above the "
+    "mean) or is uniform; and how much of the halo exchange the interior update actually hides with one "
+    "thread per rank.",
+    "- Runs needed: the strong-scaling points at 1, 16, 24, 32, 48 and 64 nodes, 2D and 3D, three "
+    "repetitions each. Strong-scaling runs take about 10 s each including start-up (see the wall-time "
+    "section), so this costs little compared with the weak-scaling runs.",
+]
+
+
 def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.DataFrame],
                  run_logs: Optional[pd.DataFrame], check_logs: Optional[pd.DataFrame],
                  log_vs_csv: Optional[pd.DataFrame], tables: Dict[str, str],
-                 figures: Dict[str, object], out_dir: Path) -> str:
+                 figures: Dict[str, object], out_dir: Path,
+                 extra: Optional[Dict[str, object]] = None) -> str:
+    """extra may hold 'single', 'grain', 'pairs', 'walls', 'wall_table' and 'fit' (see analyze.py)."""
+    extra = extra or {}
     ppn = campaign.ppn_max
     lines: List[str] = []
     add = lines.append
@@ -256,15 +395,25 @@ def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.Da
         add(f"- Check logs: totals over {len(check_logs)} logs: " +
             ", ".join(f"{k} = {v}" for k, v in totals.items()) + ".")
     if run_logs is not None and not run_logs.empty:
+        not_started = run_logs[~run_logs["started"].astype(bool)]
+        started = run_logs[run_logs["started"].astype(bool)]
         checks = ["complete", "owned_match", "buffer_match", "one_thread_per_rank",
                   "pinned_single_core", "cores_unique_per_node", "reserved_cores_free",
                   "block_placement"]
-        summary = ", ".join(f"{c} {int(run_logs[c].fillna(False).astype(bool).sum())}/{len(run_logs)}"
-                            for c in checks if c in run_logs)
-        add(f"- Run logs ({len(run_logs)}): {summary}. `owned_match` and `buffer_match` compare every "
-            f"rank's logged block and buffer size with the model in `conway_comm.py`; "
-            f"`block_placement` means rank r ran on entry r % ppn of the bind list.")
-        uneven = run_logs[run_logs["socket_imbalance_ranks"] > 1]
+        summary = ", ".join(f"{c} {int(started[c].fillna(False).astype(bool).sum())}/{len(started)}"
+                            for c in checks if c in started)
+        add(f"- Run logs of runs that started ({len(started)}): {summary}. `owned_match` and "
+            f"`buffer_match` compare every rank's logged block and buffer size with the model in "
+            f"`conway_comm.py`; `block_placement` means rank r ran on entry r % ppn of the bind list.")
+        for _, row in not_started.iterrows():
+            key = ["job", "scaling", "dim", "np", "rep"]
+            in_csv = not campaign.runs.astype({"job": str}).merge(
+                pd.DataFrame([row[key]]).astype({"job": str}), on=key).empty
+            add(f"- Did not start: {row['scaling']} {row['dim']} np={int(row['np'])} repetition "
+                f"{int(row['rep'])} (job {row['job']}): `{row['message']}`. "
+                + ("It has a CSV row, check it." if in_csv else
+                   "It has no CSV row, so that point uses the other repetitions."))
+        uneven = started[started["socket_imbalance_ranks"] > 1]
         if not uneven.empty:
             cases = sorted(set(zip(uneven["np"], uneven["ppn"])))
             add("- Uneven socket split (> 1 rank) in: " +
@@ -273,6 +422,12 @@ def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.Da
     if log_vs_csv is not None:
         add(f"- CSV rows with a log: {int(log_vs_csv['log_found'].sum())}/{len(log_vs_csv)}; "
             f"CSV time equal to log time: {int(log_vs_csv['time_match'].sum())}/{len(log_vs_csv)}.")
+    usual = int(points["reps"].mode().iloc[0])
+    short = points[points["reps"] < usual]
+    if not short.empty:
+        add(f"- Points with fewer than {usual} repetitions: " + ", ".join(
+            f"{r['scaling']} {r['dim']} np={int(r['np'])} ({int(r['reps'])})" for _, r in short.iterrows())
+            + ".")
     add(f"- Run-to-run variability (coefficient of variation of the repetitions): median "
         f"{points['cv_pct'].median():.2f} %, max {points['cv_pct'].max():.2f} % "
         f"({points.loc[points['cv_pct'].idxmax(), 'scaling']} "
@@ -289,6 +444,17 @@ def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.Da
         add(tables[table])
         add("")
 
+    if "single_node" in tables:
+        add("## One node: where most of the efficiency goes")
+        add("")
+        add("Throughput of one node against the processes on it. `linear` is the one-process "
+            "throughput times the processes; `time per cell vs 1 rank` = 1 / (of linear).")
+        add("")
+        lines.extend(_single_node_bullets(extra.get("single")))
+        add("")
+        add(tables["single_node"])
+        add("")
+
     if "node_scaling" in tables:
         add("## Intra-node vs inter-node efficiency")
         add("")
@@ -299,6 +465,18 @@ def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.Da
         lines.extend(_node_bullets(points, ppn))
         add("")
         add(tables["node_scaling"])
+        add("")
+
+    if "grain_size" in tables:
+        add("## Grain size: strong and weak scaling on one axis")
+        add("")
+        add(f"Fully populated nodes ({ppn} processes each), ordered by the block each process owns. "
+            "`vs 1 full node` and `vs 1 rank` compare the ns per cell update per core with one full node "
+            "and with one process of the same series (`vs 1 full node` = 1 / inter-node eff.).")
+        add("")
+        lines.extend(_grain_bullets(extra.get("grain"), extra.get("pairs")))
+        add("")
+        add(tables["grain_size"])
         add("")
 
     if model is not None and "decomposition" in tables:
@@ -319,6 +497,19 @@ def build_report(campaign: Campaign, points: pd.DataFrame, model: Optional[pd.Da
         add("")
         add(tables["decomposition"])
         add("")
+
+    if "wall_time" in tables:
+        add("## Time to solution: wall time per run")
+        add("")
+        lines.extend(_wall_bullets(extra.get("walls"), extra.get("wall_table"), extra.get("fit")))
+        add("")
+        add(tables["wall_time"])
+        add("")
+
+    add("## Further work")
+    add("")
+    lines.extend(FURTHER_WORK)
+    add("")
 
     if figures:
         add("## Figures")

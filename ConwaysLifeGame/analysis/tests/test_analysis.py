@@ -14,8 +14,10 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from conway_comm import block_extents, dims_create, halo_model  # noqa: E402
-from conway_data import PROJECT_ROOT, load_campaign, parse_meta, point_stats  # noqa: E402
-from conway_logs import parse_cores, scan_logs  # noqa: E402
+from conway_data import (PROJECT_ROOT, Campaign, JobMeta, load_campaign, parse_meta,  # noqa: E402
+                         point_stats, same_grain_pairs, single_node)
+from conway_logs import parse_cores, scan_logs, split_failures  # noqa: E402
+from conway_walltime import fit_outside, run_wall_times  # noqa: E402
 
 AURORA = PROJECT_ROOT / "results" / "Aurora" / "conway"
 
@@ -80,6 +82,55 @@ class Statistics(unittest.TestCase):
         self.assertAlmostEqual(p4["speedup"], 3.2)
         self.assertTrue(np.isnan(p4["karp_flatt"]))
 
+    def test_single_node_fraction_of_linear_is_the_efficiency(self):
+        runs = self.runs("weak", {1: [1.0], 2: [1.0], 4: [1.25]})
+        runs["shape"] = runs["np"].map(lambda n: f"{64 * n}x64")  # weak: the global grid grows
+        single = single_node(point_stats(runs)).set_index("ppn")
+        self.assertAlmostEqual(single.loc[4, "fraction_linear"], 0.8)
+        self.assertAlmostEqual(single.loc[4, "cost_vs_one"], 1.25)
+        self.assertAlmostEqual(single.loc[4, "gcups_linear"], 4 * single.loc[1, "gcups_per_node"])
+
+    def test_same_grain_pairs_match_strong_and_weak_blocks(self):
+        strong = self.runs("strong", {4: [1.0]}).assign(size="128x128", shape="128x128")
+        weak = self.runs("weak", {4: [8.0]}).assign(size="64x64", shape="128x128", generations=80)
+        pairs = same_grain_pairs(point_stats(pd.concat([strong, weak], ignore_index=True)))
+        self.assertEqual(len(pairs), 1)
+        self.assertAlmostEqual(pairs["t_gen_ms_strong"].iloc[0], 100.0)
+        self.assertAlmostEqual(pairs["t_gen_ms_weak"].iloc[0], 100.0)
+
+
+class WallTimes(unittest.TestCase):
+    @staticmethod
+    def campaign():
+        def run(scaling, dim, rep, end):
+            return dict(key=f"{scaling}:{dim}:2:{rep}", scaling=scaling, dim=dim, np=2, nodes=1, ppn=2,
+                        size="8x8", shape="8x8", generations=10, rep=rep, evolve_s=1.0, total_s=1.0,
+                        owned_rank0="8x4", job="1", queue="q", date=f"2026-01-01T00:00:{end:02d}+0000")
+        # REPS=2: weak 2D repetition 2 failed, so the gap before strong 3D repetition 1 also holds it
+        runs = pd.DataFrame([run("strong", "2D", 1, 15), run("strong", "2D", 2, 22),
+                             run("weak", "2D", 1, 30), run("strong", "3D", 1, 50)])
+        checks = pd.DataFrame([dict(np=2, nodes=1, ppn=2, status="pass", mismatches=0, job="1",
+                                    date="2026-01-01T00:00:10+0000")])
+        meta = {"1": JobMeta(job="1", settings={"REPS": "2"})}
+        return Campaign(Path("."), runs, runs.iloc[:0].assign(reason=""), checks, meta, ppn_max=2)
+
+    def test_wall_time_is_the_gap_to_the_run_before_in_script_order(self):
+        walls = run_wall_times(self.campaign()).set_index("key")["wall_s"]
+        self.assertEqual(walls["strong:2D:2:1"], 5.0)   # after the check
+        self.assertEqual(walls["strong:2D:2:2"], 7.0)   # after repetition 1
+        self.assertEqual(walls["weak:2D:2:1"], 8.0)     # after the last repetition of a point
+        self.assertTrue(np.isnan(walls["strong:3D:2:1"]))  # follows a missing repetition
+
+    def test_fit_recovers_launch_node_and_per_cell_terms(self):
+        rows = [dict(nodes=n, dim=d, global_cells=g, outside_s=2 + 0.1 * n + b * g)
+                for n in (1, 4, 16) for d, b in (("2D", 5e-9), ("3D", 3e-9)) for g in (1e8, 1e9, 1e10)]
+        fit = fit_outside(pd.DataFrame(rows))
+        self.assertAlmostEqual(fit.a, 2.0, places=6)
+        self.assertAlmostEqual(fit.c, 0.1, places=6)
+        self.assertAlmostEqual(fit.b["2D"], 5e-9, places=15)
+        self.assertAlmostEqual(fit.b["3D"], 3e-9, places=15)
+        self.assertGreater(fit.r2, 0.999999)
+
 
 class Parsing(unittest.TestCase):
     def test_parse_cores(self):
@@ -103,11 +154,13 @@ class Parsing(unittest.TestCase):
 class AuroraResults(unittest.TestCase):
     def test_every_log_matches_the_decomposition_model(self):
         run_logs, check_logs = scan_logs(AURORA)
-        flags = ["complete", "owned_match", "buffer_match", "cores_unique_per_node",
-                 "reserved_cores_free", "block_placement"]
-        failed = run_logs[~run_logs[flags].fillna(False).astype(bool).all(axis=1)]
+        failed, not_started = split_failures(run_logs)
         self.assertTrue(failed.empty, list(failed["file"]))
         self.assertEqual(int(check_logs["Scalar reference mismatches"].sum()), 0)
+        # a run the launcher could not start must not have left a row in the CSV files
+        key = ["job", "scaling", "dim", "np", "rep"]
+        runs = load_campaign(AURORA).runs.astype({"job": str})
+        self.assertTrue(runs.merge(not_started[key].astype({"job": str}), on=key).empty)
 
     def test_points_agree_with_the_shell_summary(self):
         # summary.csv is written by `conway_aurora.sh summary` and may predate the latest jobs,

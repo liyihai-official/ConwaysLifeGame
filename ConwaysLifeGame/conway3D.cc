@@ -76,8 +76,7 @@ int main(int argc, char** argv)
     if (grid.topology.comm_cart != MPI_COMM_NULL)
     {
       grid.commit_halo_mpi_datatypes();
-      conway::report_configuration(grid.topology.comm_cart, global_shape, grid.topology.local_shape,
-                                    2 * grid.current_data.size() * sizeof(ELEMENT_TYPE));
+      conway::report_configuration(grid.topology.comm_cart, global_shape, grid.topology.local_shape, 2 * grid.current_data.size() * sizeof(ELEMENT_TYPE));
 
       // initialize entire board.
       array_randomizer<int> rng(SEED, 0, 99);

@@ -32,6 +32,9 @@ GLOBAL_FIELDS = {
 }
 CHECK_FIELDS = ("Scalar reference mismatches", "Halo exchange mismatches",
                 "multi_array assignment failures")
+# checks every run that started must pass
+RUN_CHECKS = ("complete", "owned_match", "buffer_match", "cores_unique_per_node",
+              "reserved_cores_free", "block_placement")
 
 
 def parse_cores(text: str) -> List[int]:
@@ -63,6 +66,7 @@ class RunLog:
     buffer_bytes: Dict[int, int] = field(default_factory=dict)
     owned: Dict[int, tuple] = field(default_factory=dict)
     cores: Dict[int, List[int]] = field(default_factory=dict)   # rank -> cores of thread 0..n
+    other: List[str] = field(default_factory=list)              # lines not recognised above
 
 
 def parse_run_log(path: Path) -> Optional[RunLog]:
@@ -95,6 +99,9 @@ def parse_run_log(path: Path) -> Optional[RunLog]:
             key, value = line.split(":", 1)
             if key in GLOBAL_FIELDS:
                 log.fields[GLOBAL_FIELDS[key]] = value.strip()
+                continue
+        if line.strip():
+            log.other.append(line.strip())
     return log
 
 
@@ -108,9 +115,13 @@ def validate_run_log(log: RunLog, elem_bytes: int = 1, reserved=(0, 52)) -> Dict
         file=str(log.path.name), world="x".join(map(str, world)),
         evolve_s_log=float(log.fields["evolve_s"]) if "evolve_s" in log.fields else np.nan,
         ranks_reported=ranks, ranks_seen=len(log.owned),
+        # a run that never started (e.g. the launcher lost a node) prints no rank output
+        started=bool(log.owned or log.threads or "evolve_s" in log.fields),
     )
     complete = ranks == log.np and len(log.owned) == log.np and bool(world)
     row["complete"] = complete
+    # last line nothing above recognised, e.g. the launcher's error, for runs that did not finish
+    row["message"] = "" if complete or not log.other else log.other[-1]
 
     if complete:
         dims, model = owned_shapes(world, log.np)
@@ -151,6 +162,13 @@ def validate_run_log(log: RunLog, elem_bytes: int = 1, reserved=(0, 52)) -> Dict
                socket_imbalance_ranks=socket_gap if pinned else np.nan,
                block_placement=block)
     return row
+
+
+def split_failures(run_logs: pd.DataFrame):
+    """(logs of started runs that fail a check, logs of runs that never started)."""
+    started = run_logs["started"].astype(bool)
+    passed = run_logs[list(RUN_CHECKS)].fillna(False).astype(bool).all(axis=1)
+    return run_logs[started & ~passed], run_logs[~started]
 
 
 def parse_check_log(path: Path) -> Optional[Dict[str, object]]:

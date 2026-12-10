@@ -12,8 +12,13 @@ Outputs (under --out):
     tables/weak_scaling.*
     tables/node_scaling.*     intra- vs inter-node efficiency
     tables/decomposition.*    process grid, imbalance, halo model
+    tables/single_node.*      throughput of one node against the processes on it
+    tables/grain_size.*       cost per cell update against the block per process (full nodes)
+    tables/wall_time.*        wall time per run, time outside the timed loop and its model
+    tables/wall_times.csv     every run with its wall time (from the result timestamps)
     tables/log_checks.csv     per-log consistency checks
-    figures/*.pdf|png         strong_scaling, weak_scaling, efficiency_vs_ppn, node_scaling, halo_model,
+    figures/*.pdf|png         strong_scaling, weak_scaling, efficiency_vs_ppn, single_node,
+                              node_scaling, grain_size, halo_model, wall_time,
                               drawn at the printed width of an ACM or IEEE two-column paper
     figures/figures.tex       figure environments with captions, ready to \\input
 """
@@ -26,10 +31,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from conway_comm import model_table  # noqa: E402
-from conway_data import PROJECT_ROOT, load_campaign, node_scaling, point_stats  # noqa: E402
-from conway_logs import compare_with_csv, scan_logs  # noqa: E402
-from conway_report import (DECOMP_COLS, NODE_COLS, STRONG_COLS, WEAK_COLS,  # noqa: E402
-                           build_report, write_table)
+from conway_data import (PROJECT_ROOT, grain_table, load_campaign, node_scaling,  # noqa: E402
+                         point_stats, same_grain_pairs, single_node)
+from conway_logs import compare_with_csv, scan_logs, split_failures  # noqa: E402
+from conway_report import (DECOMP_COLS, GRAIN_COLS, NODE_COLS, SINGLE_COLS,  # noqa: E402
+                           STRONG_COLS, WALL_COLS, WEAK_COLS, build_report, write_table)
+from conway_walltime import fit_outside, run_wall_times, wall_table  # noqa: E402
 
 
 def resolve(path: str) -> Path:
@@ -92,6 +99,25 @@ def main(argv=None) -> int:
     tables["decomposition"] = write_table(model, DECOMP_COLS, tables_dir, "decomposition",
                                           "Decomposition and modelled halo traffic")
 
+    single = single_node(points)
+    if not single.empty:
+        tables["single_node"] = write_table(single, SINGLE_COLS, tables_dir, "single_node",
+                                            "Throughput of one node against the processes on it")
+    grain = grain_table(points, campaign.ppn_max)
+    if not grain.empty:
+        tables["grain_size"] = write_table(grain, GRAIN_COLS, tables_dir, "grain_size",
+                                           "Cost per cell update against the block per process")
+    walls = run_wall_times(campaign)
+    fit = walls_table = None
+    if walls["wall_s"].notna().sum() >= 4:
+        fit = fit_outside(walls)
+        walls_table = wall_table(walls, fit, campaign.ppn_max)
+        walls.to_csv(tables_dir / "wall_times.csv", index=False)
+        tables["wall_time"] = write_table(walls_table, WALL_COLS, tables_dir, "wall_time",
+                                          "Wall time per run and time outside the timed loop")
+    extra = dict(single=single, grain=grain, pairs=same_grain_pairs(points), walls=walls,
+                 wall_table=walls_table, fit=fit)
+
     run_logs = check_logs = log_vs_csv = None
     if not args.skip_logs and (results / "logs").is_dir():
         run_logs, check_logs = scan_logs(results)
@@ -103,20 +129,21 @@ def main(argv=None) -> int:
     if not args.skip_figures:
         from conway_plots import make_all
         figures = make_all(points, model, campaign.platform, campaign.ppn_max, figures_dir,
-                           args.formats, paper=args.paper, usetex=args.usetex)
+                           args.formats, paper=args.paper, usetex=args.usetex,
+                           single=single, grain=grain, walls=walls_table, fit=fit)
 
     report = build_report(campaign, points, model, run_logs, check_logs, log_vs_csv, tables,
-                          figures, out)
+                          figures, out, extra)
     (out / "report.md").write_text(report)
 
     print(f"{len(campaign.runs)} runs, {len(points)} points"
           + (f", {len(campaign.dropped)} rows not used" if len(campaign.dropped) else ""))
     if run_logs is not None and not run_logs.empty:
-        flags = ["complete", "owned_match", "buffer_match", "cores_unique_per_node",
-                 "reserved_cores_free", "block_placement"]
-        bad = run_logs[~run_logs[flags].fillna(False).astype(bool).all(axis=1)]
-        print(f"logs: {len(run_logs)} runs checked, {len(bad)} with a failed check"
+        bad, not_started = split_failures(run_logs)
+        print(f"logs: {len(run_logs) - len(not_started)} runs checked, {len(bad)} with a failed check"
               + (": " + ", ".join(bad["file"]) if len(bad) else ""))
+        for _, row in not_started.iterrows():
+            print(f"logs: {row['job']}/{row['file']} did not start: {row['message']}")
     if log_vs_csv is not None and not log_vs_csv["time_match"].all():
         print("WARNING: CSV evolve time differs from its log for "
               f"{int((~log_vs_csv['time_match']).sum())} runs")
